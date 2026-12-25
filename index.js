@@ -1,0 +1,136 @@
+'use strict';
+
+import 'dotenv/config';
+import fetch from 'node-fetch';
+import cron from 'node-cron';
+import { XMLParser } from 'fast-xml-parser';
+import { Client, GatewayIntentBits } from 'discord.js';
+
+import { ProcessedIdCache } from './cache/processedIdCache.js';
+import { resolveModuleByUrl, getModuleByType } from './registry.js';
+import { DiscordService } from './services/discordService.js'; 
+import { exportBatchDebugLog } from './utils/debugExporter.js';
+
+const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
+const CHANNEL_CONFIG = {
+    normalChannelId: process.env.NORMAL_CHANNEL_ID,
+    allChannelId: process.env.ALL_CHANNEL_ID
+};
+
+const FEED_URLS = [
+    'https://www.data.jma.go.jp/developer/xml/feed/extra.xml',
+    'https://www.data.jma.go.jp/developer/xml/feed/regular.xml',
+    'https://www.data.jma.go.jp/developer/xml/feed/eqvol.xml'
+];
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const xmlParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+const cache = new ProcessedIdCache('./processed_ids.json', 500);
+let discordService = null;
+
+async function checkJMAFeeds() {
+    console.log(`\n[${new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })}] Checking JMA Feeds...`);
+    const batchMap = new Map();
+
+    for (const feedUrl of FEED_URLS) {
+        try {
+            const response = await fetch(feedUrl);
+            if (!response.ok) continue;
+
+            const parsedData = xmlParser.parse(await response.text());
+            const rawEntries = parsedData.feed?.entry;
+            if (!rawEntries) continue;
+
+            const entries = Array.isArray(rawEntries) ? rawEntries : [rawEntries];
+            for (const entry of entries) {
+                const xmlUrl = entry.id || '';
+                if (!xmlUrl || cache.has(xmlUrl)) continue;
+                const matched = resolveModuleByUrl(xmlUrl);
+                if (!matched) continue;
+
+                const detailRes = await fetch(xmlUrl);
+                if (!detailRes.ok) continue;
+
+                const parsedDetail = xmlParser.parse(await detailRes.text());
+                const { type, handler } = matched;
+                const result = handler.handle(entry, parsedDetail);
+                if (!result) continue;
+
+                const normalized = { ...result, type: result.type || type };
+                const areaKey = (normalized.prefName && normalized.prefName !== '対象地域') ? normalized.prefName : normalized.url;
+                const mapKey = `${normalized.type}:${areaKey}`;
+                if (batchMap.has(mapKey) && typeof handler.merge === 'function') {
+                    handler.merge(batchMap.get(mapKey), normalized);
+                } else {
+                    batchMap.set(mapKey, normalized);
+                }
+                cache.add(xmlUrl);
+            }
+        } catch (err) {
+            console.error(`Feed Error (${feedUrl}):`, err.message);
+        }
+    }
+
+    const batchList = Array.from(batchMap.values());
+    if (batchList.length === 0 || !discordService) {
+        console.log('[JMA Feed] 新しい更新電文はありません。');
+        return;
+    }
+
+    exportBatchDebugLog(batchList);
+
+    if (CHANNEL_CONFIG.allChannelId) {
+        const allEmbeds = [];
+        for (const item of batchList) {
+            const formatter = getModuleByType[item.type]?.formatter;
+            if (!formatter) continue;
+            const shouldSendAll = typeof formatter.shouldNotifyAll === 'function'
+                ? formatter.shouldNotifyAll(item)
+                : item.maxRank === 'HIGH';
+            if (shouldSendAll) {
+                const embed = formatter.toEmbed(item, { highOnly: true }); 
+                if (embed) allEmbeds.push(embed);
+            }
+        }
+        console.log(`[DEBUG] allEmbeds=${allEmbeds.length}`);
+        if (allEmbeds.length > 0) {
+            await discordService.sendEmbeds(CHANNEL_CONFIG.allChannelId, allEmbeds);
+        }
+    }
+
+    if (CHANNEL_CONFIG.normalChannelId) {
+        console.log('[DEBUG] batchTypes=', batchList.map(i => ({ type: i.type, hasMod: Boolean(getModuleByType(i.type)?.formatter) }))); // [+]
+        /*const normalEmbeds = batchList
+            .map(item => getModuleByType[item.type]?.formatter?.toEmbed(item, { highOnly: false }))
+            .filter(Boolean);*/
+        const normalEmbeds = []; // [+]
+        for (const item of batchList) { // [+]
+            const formatter = getModuleByType(item.type)?.formatter; // [+]
+            try { // [+]
+                const embed = formatter?.toEmbed(item, { highOnly: false }); // [+]
+                console.log('[DEBUG] toEmbed result=', { type: item.type, isNull: embed == null, keys: embed ? Object.keys(embed) : [] }); // [+]
+                if (embed) normalEmbeds.push(embed); // [+]
+            } catch (err) { // [+]
+                console.error('[DEBUG] toEmbed error=', err); // [+]
+            } // [+]
+        } // [+]
+        console.log(`[DEBUG] normalEmbeds=${normalEmbeds.length}`); // [+]
+        await discordService.sendEmbeds(CHANNEL_CONFIG.normalChannelId, normalEmbeds);
+    }
+
+    cache.save();
+    console.log('[DEBUG] batchKeys=', Array.from(batchMap.entries()).map(([k, v]) => ({
+    key: k,
+    pref: v.prefName,
+    count: v.warningItems?.length
+}))); // [+]
+}
+
+client.once('clientReady', (readyClient) => {
+    console.log(`=== Logged in as ${readyClient.user.tag} ===`);
+    discordService = new DiscordService(readyClient);
+    cron.schedule('* * * * *', checkJMAFeeds);
+    console.log('JMA Feed Monitor Cron Started.');
+});
+
+client.login(BOT_TOKEN);

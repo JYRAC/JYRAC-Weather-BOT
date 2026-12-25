@@ -1,0 +1,6 @@
+node_modules/
+.env
+.env.*
+*.log
+jma_output_*.txt
+processed_ids.json
