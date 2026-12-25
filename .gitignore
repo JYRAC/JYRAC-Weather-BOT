@@ -11,11 +11,8 @@ config/guild_configs.json
 logs/
 
 # Cache & temp files
-cache/
-processed_ids.json
-*.tmp
-*.temp
-coverage/
+cache/processed_ids.json
+cache/active_warnings.json
 
 # Test files
 test_xml.js
