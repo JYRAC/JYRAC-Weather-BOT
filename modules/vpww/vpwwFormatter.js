@@ -1,9 +1,9 @@
 'use strict';
 
-import { EmbedBuilder } from 'discord.js';
 import { BaseFormatter } from '../../formatters/baseFormatter.js';
 
 const MAX_FIELD_VALUE_LENGTH = 1000;
+const MAX_EMBED_TOTAL_CHARS = 5800;
 
 const CODE_RANK_MAP = new Map([
     [32, 432], [33, 433], [35, 435], [36, 436], [37, 437], [38, 438], [39, 439],
@@ -29,7 +29,7 @@ export class VpwwFormatter {
         return 9;
     }
 
-    static getColorByCodes(codes = [], warningNames = []) {
+    static getColor(warningNames = [], codes = []) {
         const maxRank = Math.max(0, ...codes.map(c => this.getCodeRank(c)));
         if (maxRank >= 400) return 0x1A1A1A;
         if (maxRank >= 300) return 0x800080;
@@ -70,7 +70,7 @@ export class VpwwFormatter {
         return accepted.join('、');
     }
 
-    static buildComboFields(items, maxFields = 25) {
+    static buildComboFields(items, prefix = '', maxFields = 25) {
         const byArea = new Map();
         for (const w of items) {
             if (!w.areaName || !w.warningName) continue;
@@ -91,106 +91,125 @@ export class VpwwFormatter {
 
         return [...byCombo.entries()]
             .sort((a, b) => {
-                const aMax = Math.max(...a[0].split(' / ').map(n => this.getPriority(n)));
-                const bMax = Math.max(...b[0].split(' / ').map(n => this.getPriority(n)));
-                if (aMax !== bMax) return aMax - bMax;
+                const aMin = Math.min(...a[0].split(' / ').map(n => this.getPriority(n)));
+                const bMin = Math.min(...b[0].split(' / ').map(n => this.getPriority(n)));
+                if (aMin !== bMin) return aMin - bMin;
                 return b[1].length - a[1].length;
             })
             .slice(0, maxFields)
             .map(([combo, areas]) => ({
-                name: BaseFormatter.truncateText(combo, 256),
+                name: BaseFormatter.truncateText(prefix ? `${prefix}${combo}` : combo, 256),
                 value: this.formatAreaListWithOverflow(areas, MAX_FIELD_VALUE_LENGTH),
                 inline: false
             }));
     }
 
-    static toEmbeds(item, { activeWarnings = [], maxEmbeds = 20 } = {}) {
-        const embeds = [];
-        const warnings = item.warningItems || [];
-        const allCodes = [...warnings.map(w => w.code), ...activeWarnings.map(w => w.code)];
-        const color = this.getColorByCodes(allCodes, warnings.map(w => w.warningName));
+    static toEmbed(item, { highOnly = false, activeWarnings = [] } = {}) {
+        let targetWarnings = [...(item.warningItems || [])];
+        if (highOnly) {
+            const filtered = targetWarnings.filter(w => w.isHigh);
+            if (filtered.length > 0) targetWarnings = filtered;
+        }
 
-        // 1. Embed 1: タイトルなし・複数 headline を 1, 2, ... で表示
+        const fields = [];
+        let truncated = false;
+
+        const addFieldSafely = (field) => {
+            if (fields.length >= 25) {
+                truncated = true;
+                return false;
+            }
+            const currentLen = fields.reduce((acc, f) => acc + f.name.length + f.value.length, 0);
+            if (currentLen + field.name.length + field.value.length > MAX_EMBED_TOTAL_CHARS - 800) {
+                truncated = true;
+                return false;
+            }
+            fields.push(field);
+            return true;
+        };
+
+        const byStatus = (label) => targetWarnings.filter(w => (w.statusLabel || w.status) === label);
+
+        // 1. 変化系セクション（[新規] / [切替] / [解除]）
+        const newItems = byStatus('新規');
+        if (newItems.length > 0) {
+            for (const f of this.buildComboFields(newItems, '[新規] ', 10)) {
+                addFieldSafely(f);
+            }
+        }
+
+        const switchItems = byStatus('切替');
+        if (switchItems.length > 0) {
+            const byPrev = new Map();
+            for (const w of switchItems) {
+                const key = w.lastKindName ? `${w.warningName}（前: ${w.lastKindName}）` : w.warningName;
+                const list = byPrev.get(key) || [];
+                list.push(w.areaName);
+                byPrev.set(key, list);
+            }
+            for (const [label, areas] of byPrev.entries()) {
+                addFieldSafely({
+                    name: BaseFormatter.truncateText(`[切替] ${label}`, 256),
+                    value: this.formatAreaListWithOverflow(areas, MAX_FIELD_VALUE_LENGTH),
+                    inline: false
+                });
+            }
+        }
+
+        const resolvedItems = byStatus('解除');
+        if (resolvedItems.length > 0) {
+            const areas = [...new Set(resolvedItems.map(w => w.areaName).filter(Boolean))];
+            addFieldSafely({
+                name: '[解除]',
+                value: this.formatAreaListWithOverflow(areas, MAX_FIELD_VALUE_LENGTH),
+                inline: false
+            });
+        }
+
+        // 2. 現在の発令状況セクション（マーカーなし・組み合わせ集約）
+        const activeSource = activeWarnings.length > 0
+            ? activeWarnings
+            : targetWarnings.filter(w => w.status !== '解除');
+
+        if (activeSource.length > 0) {
+            const activeFields = this.buildComboFields(activeSource, '', 25);
+            if (activeFields.length > 0) {
+                addFieldSafely({
+                    name: `${item.prefName} 現在の発令状況`,
+                    value: activeFields[0].value,
+                    inline: false
+                });
+                for (const f of activeFields.slice(1)) {
+                    addFieldSafely(f);
+                }
+            }
+        }
+
+        // 3. 概要（複数 headline のときだけ番号付き、上限超過時のみ省略案内を追記）
         const rawHeadlines = Array.isArray(item.headlines) && item.headlines.length > 0
             ? item.headlines
             : [item.headline].filter(Boolean);
         const uniqueHeadlines = [...new Set(rawHeadlines.map(s => String(s).trim()).filter(Boolean))];
-        const headlineDesc = uniqueHeadlines.length > 0
+        let description = uniqueHeadlines.length > 1
             ? uniqueHeadlines.map((t, i) => `${i + 1}. ${t}`).join('\n')
-            : '詳細情報なし';
+            : (uniqueHeadlines[0] || '詳細情報なし');
 
-        const overviewEmbed = new EmbedBuilder()
-            .setDescription(BaseFormatter.truncateText(headlineDesc, 4096))
-            .setColor(color);
-        if (item.url) overviewEmbed.setURL(item.url);
-        embeds.push(overviewEmbed);
-
-        // 2. マーカー別 Embed（[新規] / [切替] / [解除]）
-        const byStatus = (label) => warnings.filter(w => (w.statusLabel || w.status) === label);
-
-        const newItems = byStatus('新規');
-        if (newItems.length > 0 && embeds.length < maxEmbeds - 1) {
-            embeds.push(BaseFormatter.buildBaseEmbed({
-                title: `[新規] ${newItems[0].warningName}`,
-                description: '\u200B',
-                color,
-                url: item.url,
-                fields: this.buildComboFields(newItems, 25)
-            }));
+        if (truncated) {
+            description = `${description}\n※文字数・項目数上限のため一部地域や種別を省略しています。`;
         }
 
-        const switchItems = byStatus('切替');
-        if (switchItems.length > 0 && embeds.length < maxEmbeds - 1) {
-            const label = switchItems[0].lastKindName
-                ? `[切替] ${switchItems[0].warningName}（前: ${switchItems[0].lastKindName}）`
-                : `[切替] ${switchItems[0].warningName}`;
-            embeds.push(BaseFormatter.buildBaseEmbed({
-                title: label,
-                description: '\u200B',
-                color,
-                url: item.url,
-                fields: this.buildComboFields(switchItems, 25)
-            }));
-        }
+        const titleText = highOnly ? `${item.title}（重要抜粋）` : item.title;
+        const timeSuffix = BaseFormatter.formatDateSuffix(item.reportDateTime);
+        const activeCodes = activeSource.map(w => w.code);
+        const warningNames = [...targetWarnings.map(w => w.warningName), ...activeSource.map(w => w.warningName)];
 
-        const resolvedItems = byStatus('解除');
-        if (resolvedItems.length > 0 && embeds.length < maxEmbeds - 1) {
-            const areas = [...new Set(resolvedItems.map(w => w.areaName).filter(Boolean))];
-            embeds.push(BaseFormatter.buildBaseEmbed({
-                title: '[解除]',
-                description: this.formatAreaListWithOverflow(areas, 4000),
-                color: 0x95A5A6,
-                url: item.url,
-                fields: []
-            }));
-        }
-
-        // 3. 残り枠でマーカーなしの「現在の発令状況」（同じ組み合わせで集約）
-        const activeSource = activeWarnings.length > 0
-            ? activeWarnings
-            : warnings.filter(w => w.status !== '解除');
-
-        if (embeds.length < maxEmbeds && activeSource.length > 0) {
-            const fields = this.buildComboFields(activeSource, 25);
-            embeds.push(BaseFormatter.buildBaseEmbed({
-                title: `${item.prefName} 現在の発令状況`,
-                description: '\u200B',
-                color,
-                url: item.url,
-                fields
-            }));
-
-            if (fields.length >= 25) {
-                const top = [...activeSource].sort((a, b) => this.getCodeRank(b.code) - this.getCodeRank(a.code))[0];
-                const notice = `市町村は継続して「${top?.warningName || '警報・注意報'}」等が発令されています（一部地域は省略）`;
-                embeds[0].setDescription(BaseFormatter.truncateText(`${headlineDesc}\n${notice}`, 4096));
-            }
-        }
-
-        return embeds.slice(0, maxEmbeds);
-    }
-
-    static toEmbed(item, options = {}) {
-        return this.toEmbeds(item, options)[0] || null;
+        return BaseFormatter.buildBaseEmbed({
+            title: `【${item.prefName}】${titleText}${timeSuffix}`,
+            description: BaseFormatter.truncateText(description, 4000),
+            color: this.getColor(warningNames, activeCodes),
+            url: item.url,
+            reportDateTime: item.reportDateTime,
+            fields
+        });
     }
 }

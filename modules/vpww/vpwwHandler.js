@@ -97,7 +97,9 @@ export class VpwwHandler {
             ...(incoming.headlines || [incoming.headline]).filter(Boolean)
         ];
         existing.headlines = [...new Set(mergedHeadlines)];
-        existing.headline = existing.headlines.map((t, i) => `${i + 1}. ${t}`).join('\n');
+        existing.headline = existing.headlines.length > 1
+            ? existing.headlines.map((t, i) => `${i + 1}. ${t}`).join('\n')
+            : (existing.headlines[0] || '詳細情報なし');
 
         const map = new Map(
             existing.warningItems.map(w => [`${w.areaCode || w.areaName}::${w.warningName}`, w])

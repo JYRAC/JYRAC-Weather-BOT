@@ -84,21 +84,19 @@ async function checkJMAFeeds() {
     exportBatchDebugLog(batchList);
 
     if (CHANNEL_CONFIG.allChannelId) {
-        const allEmbeds = [];
         for (const item of batchList) {
             const formatter = getModuleByType(item.type)?.formatter;
             if (!formatter) continue;
             const shouldSendAll = typeof formatter.shouldNotifyAll === 'function'
                 ? formatter.shouldNotifyAll(item)
                 : item.maxRank === 'HIGH';
-            if (shouldSendAll) {
-                const embed = formatter.toEmbed(item, { highOnly: true });
-                if (embed) allEmbeds.push(embed);
+            if (!shouldSendAll) continue;
+
+            const activeWarnings = activeCache.getActiveByPref(item.prefName);
+            const embed = formatter.toEmbed(item, { highOnly: true, activeWarnings });
+            if (embed) {
+                await discordService.sendEmbeds(CHANNEL_CONFIG.allChannelId, [embed]);
             }
-        }
-        console.log(`[DEBUG] allEmbeds=${allEmbeds.length}`);
-        if (allEmbeds.length > 0) {
-            await discordService.sendEmbeds(CHANNEL_CONFIG.allChannelId, allEmbeds);
         }
     }
 
@@ -109,15 +107,12 @@ async function checkJMAFeeds() {
             try {
                 activeCache.applyItem(item);
                 const activeWarnings = activeCache.getActiveByPref(item.prefName);
-                const embeds = typeof formatter.toEmbeds === 'function'
-                    ? formatter.toEmbeds(item, { activeWarnings })
-                    : [formatter.toEmbed(item, { highOnly: false })].filter(Boolean);
-
-                if (embeds.length > 0) {
-                    await discordService.sendEmbeds(CHANNEL_CONFIG.normalChannelId, embeds);
+                const embed = formatter.toEmbed(item, { highOnly: false, activeWarnings });
+                if (embed) {
+                    await discordService.sendEmbeds(CHANNEL_CONFIG.normalChannelId, [embed]);
                 }
             } catch (err) {
-                console.error('[DEBUG] toEmbeds error=', err);
+                console.error('[DEBUG] toEmbed error=', err);
             }
         }
     }
@@ -128,7 +123,7 @@ async function checkJMAFeeds() {
 
 client.once('clientReady', (readyClient) => {
     console.log(`=== Logged in as ${readyClient.user.tag} ===`);
-    discordService = new DiscordService(readyClient, 10);
+    discordService = new DiscordService(readyClient, 5);
     cron.schedule('* * * * *', checkJMAFeeds);
     console.log('JMA Feed Monitor Cron Started.');
 });
