@@ -84,7 +84,7 @@ async function checkJMAFeeds() {
     if (CHANNEL_CONFIG.allChannelId) {
         const allEmbeds = [];
         for (const item of batchList) {
-            const formatter = getModuleByType[item.type]?.formatter;
+            const formatter = getModuleByType(item.type)?.formatter;
             if (!formatter) continue;
             const shouldSendAll = typeof formatter.shouldNotifyAll === 'function'
                 ? formatter.shouldNotifyAll(item)
