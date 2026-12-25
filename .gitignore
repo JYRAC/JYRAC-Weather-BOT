@@ -8,7 +8,7 @@ node_modules/
 logs/
 
 # Cache & temp files
-.cache/
+cache/
 *.tmp
 *.temp
 coverage/

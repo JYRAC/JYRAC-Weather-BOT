@@ -99,16 +99,11 @@ async function checkJMAFeeds() {
     }
 
     if (CHANNEL_CONFIG.normalChannelId) {
-        console.log('[DEBUG] batchTypes=', batchList.map(i => ({ type: i.type, hasMod: Boolean(getModuleByType(i.type)?.formatter) }))); // [+]
-        /*const normalEmbeds = batchList
-            .map(item => getModuleByType[item.type]?.formatter?.toEmbed(item, { highOnly: false }))
-            .filter(Boolean);*/
         const normalEmbeds = []; // [+]
         for (const item of batchList) { // [+]
             const formatter = getModuleByType(item.type)?.formatter; // [+]
             try { // [+]
                 const embed = formatter?.toEmbed(item, { highOnly: false }); // [+]
-                console.log('[DEBUG] toEmbed result=', { type: item.type, isNull: embed == null, keys: embed ? Object.keys(embed) : [] }); // [+]
                 if (embed) normalEmbeds.push(embed); // [+]
             } catch (err) { // [+]
                 console.error('[DEBUG] toEmbed error=', err); // [+]
@@ -119,11 +114,6 @@ async function checkJMAFeeds() {
     }
 
     cache.save();
-    console.log('[DEBUG] batchKeys=', Array.from(batchMap.entries()).map(([k, v]) => ({
-    key: k,
-    pref: v.prefName,
-    count: v.warningItems?.length
-}))); // [+]
 }
 
 client.once('clientReady', (readyClient) => {
