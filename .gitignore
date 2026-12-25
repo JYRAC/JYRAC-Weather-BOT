@@ -9,6 +9,10 @@ logs/
 
 # Cache & temp files
 cache/
+processed_ids.json
 *.tmp
 *.temp
 coverage/
+
+# Test files
+test_xml.js
