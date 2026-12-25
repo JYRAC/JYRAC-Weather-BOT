@@ -1,5 +1,7 @@
 'use strict';
 
+import http from 'node:http'; //Mr. Kombu need this code to set up a simple HTTP server for health checks or keep-alive purposes.
+
 import 'dotenv/config';
 import fetch from 'node-fetch';
 import cron from 'node-cron';
@@ -122,5 +124,11 @@ client.once('clientReady', (readyClient) => {
     cron.schedule('* * * * *', checkJMAFeeds);
     console.log('JMA Feed Monitor Cron Started.');
 });
+
+//Mr. Kombu need this code to set up a simple HTTP server for health checks or keep-alive purposes.
+http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('OK');
+}).listen(process.env.PORT || 10000, '0.0.0.0');
 
 client.login(BOT_TOKEN);
