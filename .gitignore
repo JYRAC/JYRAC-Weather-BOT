@@ -1,6 +1,14 @@
+# Dependencies
 node_modules/
+
+# Environment variables & secrets
 .env
-.env.*
-*.log
-jma_output_*.txt
-processed_ids.json
+
+# Logs & runtime state
+logs/
+
+# Cache & temp files
+.cache/
+*.tmp
+*.temp
+coverage/
