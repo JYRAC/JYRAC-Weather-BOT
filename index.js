@@ -103,7 +103,6 @@ async function checkJMAFeeds() {
     }
 
     if (CHANNEL_CONFIG.normalChannelId) {
-        const normalEmbeds = [];
         for (const item of batchList) {
             const formatter = getModuleByType(item.type)?.formatter;
             if (!formatter) continue;
@@ -113,13 +112,14 @@ async function checkJMAFeeds() {
                 const embeds = typeof formatter.toEmbeds === 'function'
                     ? formatter.toEmbeds(item, { activeWarnings })
                     : [formatter.toEmbed(item, { highOnly: false })].filter(Boolean);
-                normalEmbeds.push(...embeds.filter(Boolean));
+
+                if (embeds.length > 0) {
+                    await discordService.sendEmbeds(CHANNEL_CONFIG.normalChannelId, embeds);
+                }
             } catch (err) {
                 console.error('[DEBUG] toEmbeds error=', err);
             }
         }
-        console.log(`[DEBUG] normalEmbeds=${normalEmbeds.length}`);
-        await discordService.sendEmbeds(CHANNEL_CONFIG.normalChannelId, normalEmbeds);
     }
 
     cache.save();
