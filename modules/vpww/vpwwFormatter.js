@@ -48,6 +48,16 @@ export class VpwwFormatter {
         return item.maxRank === 'HIGH' || item.warningItems.some(w => w.isHigh);
     }
 
+    static filterHighHeadlines(headlines = [], fallbackHeadline = '') {
+        const list = Array.isArray(headlines) && headlines.length > 0
+            ? headlines
+            : [fallbackHeadline].filter(Boolean);
+        const unique = [...new Set(list.map(s => String(s).trim()).filter(Boolean))];
+        const highKeywords = ['特別警報', '危険警報', 'レベル４', 'レベル4', 'レベル５', 'レベル5'];
+        const matched = unique.filter(text => highKeywords.some(k => text.includes(k)));
+        return matched.length > 0 ? matched : unique.slice(0, 1);
+    }
+
     static formatAreaListWithOverflow(areas = [], maxLength = MAX_FIELD_VALUE_LENGTH) {
         const uniqueAreas = [...new Set(areas.filter(Boolean))];
         if (uniqueAreas.length === 0) return '対象地域なし';
@@ -174,9 +184,10 @@ export class VpwwFormatter {
         if (activeSource.length > 0) {
             const activeFields = this.buildComboFields(activeSource, '', 25);
             if (activeFields.length > 0) {
+                const first = activeFields[0];
                 addFieldSafely({
                     name: `${item.prefName} 現在の発令状況`,
-                    value: activeFields[0].value,
+                    value: BaseFormatter.truncateText(`**${first.name}**\n${first.value}`, MAX_FIELD_VALUE_LENGTH),
                     inline: false
                 });
                 for (const f of activeFields.slice(1)) {
@@ -185,15 +196,16 @@ export class VpwwFormatter {
             }
         }
 
-        // 3. 概要（複数 headline のときだけ番号付き、上限超過時のみ省略案内を追記）
-        const rawHeadlines = Array.isArray(item.headlines) && item.headlines.length > 0
-            ? item.headlines
-            : [item.headline].filter(Boolean);
-        const uniqueHeadlines = [...new Set(rawHeadlines.map(s => String(s).trim()).filter(Boolean))];
+        // ★ 3. 概要（highOnly 時は重要対象のみに絞る）
+        const sourceHeadlines = highOnly
+            ? this.filterHighHeadlines(item.headlines, item.headline)
+            : (Array.isArray(item.headlines) && item.headlines.length > 0
+                ? item.headlines
+                : [item.headline].filter(Boolean));
+        const uniqueHeadlines = [...new Set(sourceHeadlines.map(s => String(s).trim()).filter(Boolean))];
         let description = uniqueHeadlines.length > 1
             ? uniqueHeadlines.map((t, i) => `${i + 1}. ${t}`).join('\n')
             : (uniqueHeadlines[0] || '詳細情報なし');
-
         if (truncated) {
             description = `${description}\n※文字数・項目数上限のため一部地域や種別を省略しています。`;
         }
