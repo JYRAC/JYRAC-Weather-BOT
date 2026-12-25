@@ -25,7 +25,7 @@ const FEED_URLS = [
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const xmlParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
-const cache = new ProcessedIdCache('./processed_ids.json', 500);
+const cache = new ProcessedIdCache('./cache/processed_ids.json', 500);
 let discordService = null;
 
 async function checkJMAFeeds() {
