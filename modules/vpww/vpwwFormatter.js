@@ -1,10 +1,26 @@
 'use strict';
 
+import { EmbedBuilder } from 'discord.js';
 import { BaseFormatter } from '../../formatters/baseFormatter.js';
 
 const MAX_FIELD_VALUE_LENGTH = 1000;
 
+const CODE_RANK_MAP = new Map([
+    [32, 432], [33, 433], [35, 435], [36, 436], [37, 437], [38, 438], [39, 439],
+    [42, 342], [43, 343], [45, 345], [48, 348], [49, 349],
+    [2, 202], [3, 203], [4, 204], [5, 205], [6, 206], [7, 207], [8, 208], [9, 209],
+    [10, 110], [12, 112], [13, 113], [14, 114], [15, 115], [16, 116], [17, 117],
+    [18, 118], [19, 119], [20, 120], [21, 121], [22, 122], [23, 123], [24, 124],
+    [25, 125], [26, 126], [27, 127], [29, 129],
+    [0, 0]
+]);
+
 export class VpwwFormatter {
+    static getCodeRank(code) {
+        const num = Number(code);
+        return Number.isFinite(num) && CODE_RANK_MAP.has(num) ? CODE_RANK_MAP.get(num) : 0;
+    }
+
     static getPriority(warningName = '') {
         if (warningName.includes('特別警報')) return 1;
         if (warningName.includes('危険警報') || warningName.includes('レベル４') || warningName.includes('レベル4')) return 2;
@@ -13,7 +29,13 @@ export class VpwwFormatter {
         return 9;
     }
 
-    static getColor(warningNames = []) {
+    static getColorByCodes(codes = [], warningNames = []) {
+        const maxRank = Math.max(0, ...codes.map(c => this.getCodeRank(c)));
+        if (maxRank >= 400) return 0x1A1A1A;
+        if (maxRank >= 300) return 0x800080;
+        if (maxRank >= 200) return 0xFF0000;
+        if (maxRank >= 100) return 0xFEE75C;
+
         const joined = warningNames.join(' ');
         if (joined.includes('特別警報')) return 0x1A1A1A;
         if (joined.includes('危険警報') || joined.includes('レベル４') || joined.includes('レベル4')) return 0x800080;
@@ -45,68 +67,130 @@ export class VpwwFormatter {
                 return BaseFormatter.truncateText(`${base}${tail}`, maxLength);
             }
         }
-
         return accepted.join('、');
     }
 
-    static toEmbed(item, { highOnly = false } = {}) {
-        let targetWarnings = [...item.warningItems];
-        if (highOnly) {
-            const filtered = targetWarnings.filter(w => w.isHigh);
-            if (filtered.length > 0) targetWarnings = filtered;
-        }
-
-        const grouped = new Map();
-        for (const w of targetWarnings) {
-            const list = grouped.get(w.areaName) || [];
-            if (!list.includes(w.warningName)) list.push(w.warningName);
-            grouped.set(w.areaName, list);
-        }
-
-        // 1. 市町村ごとに有効な警報・注意報を優先度順でまとめる
+    static buildComboFields(items, maxFields = 25) {
         const byArea = new Map();
-        for (const w of targetWarnings) {
+        for (const w of items) {
             if (!w.areaName || !w.warningName) continue;
-            const set = byArea.get(w.areaName) || new Set();
-            set.add(w.warningName);
-            byArea.set(w.areaName, set);
+            const key = w.areaCode || w.areaName;
+            const entry = byArea.get(key) || { areaName: w.areaName, kinds: new Map() };
+            entry.kinds.set(w.warningName, Number(w.code ?? 0));
+            byArea.set(key, entry);
         }
 
-        // 2. 「警報・注意報の組み合わせ」をキーにして市町村をグループ化
-        const byWarningCombo = new Map();
-        for (const [areaName, warningSet] of byArea.entries()) {
-            const sortedNames = [...warningSet].sort((a, b) => this.getPriority(a) - this.getPriority(b));
-            const label = sortedNames.join(' / ');
-            const areas = byWarningCombo.get(label) || [];
-            areas.push(areaName);
-            byWarningCombo.set(label, areas);
+        const byCombo = new Map();
+        for (const { areaName, kinds } of byArea.values()) {
+            const sorted = [...kinds.entries()].sort((a, b) => this.getCodeRank(b[1]) - this.getCodeRank(a[1]));
+            const combo = sorted.map(([name]) => name).join(' / ');
+            const list = byCombo.get(combo) || [];
+            list.push(areaName);
+            byCombo.set(combo, list);
         }
 
-        // 3. 重大度の高い組み合わせから順にフィールド化（最大25件）
-        const sortedEntries = [...byWarningCombo.entries()].sort((a, b) => {
-            const aMin = Math.min(...a[0].split(' / ').map(name => this.getPriority(name)));
-            const bMin = Math.min(...b[0].split(' / ').map(name => this.getPriority(name)));
-            if (aMin !== bMin) return aMin - bMin;
-            return b[1].length - a[1].length;
-        });
+        return [...byCombo.entries()]
+            .sort((a, b) => {
+                const aMax = Math.max(...a[0].split(' / ').map(n => this.getPriority(n)));
+                const bMax = Math.max(...b[0].split(' / ').map(n => this.getPriority(n)));
+                if (aMax !== bMax) return aMax - bMax;
+                return b[1].length - a[1].length;
+            })
+            .slice(0, maxFields)
+            .map(([combo, areas]) => ({
+                name: BaseFormatter.truncateText(combo, 256),
+                value: this.formatAreaListWithOverflow(areas, MAX_FIELD_VALUE_LENGTH),
+                inline: false
+            }));
+    }
 
-        const fields = sortedEntries.slice(0, 25).map(([label, areas]) => ({
-            name: BaseFormatter.truncateText(label, 256),
-            value: this.formatAreaListWithOverflow(areas, MAX_FIELD_VALUE_LENGTH),
-            inline: false
-        }));
+    static toEmbeds(item, { activeWarnings = [], maxEmbeds = 20 } = {}) {
+        const embeds = [];
+        const warnings = item.warningItems || [];
+        const allCodes = [...warnings.map(w => w.code), ...activeWarnings.map(w => w.code)];
+        const color = this.getColorByCodes(allCodes, warnings.map(w => w.warningName));
 
-        const warningNames = targetWarnings.map(w => w.warningName);
-        const titleText = highOnly ? `${item.title}（重要抜粋）` : item.title;
-        const timeSuffix = BaseFormatter.formatDateSuffix(item.reportDateTime);
+        // 1. Embed 1: タイトルなし・複数 headline を 1, 2, ... で表示
+        const rawHeadlines = Array.isArray(item.headlines) && item.headlines.length > 0
+            ? item.headlines
+            : [item.headline].filter(Boolean);
+        const uniqueHeadlines = [...new Set(rawHeadlines.map(s => String(s).trim()).filter(Boolean))];
+        const headlineDesc = uniqueHeadlines.length > 0
+            ? uniqueHeadlines.map((t, i) => `${i + 1}. ${t}`).join('\n')
+            : '詳細情報なし';
 
-        return BaseFormatter.buildBaseEmbed({
-            title: `【${item.prefName}】${titleText}${timeSuffix}`,
-            description: item.headline,
-            color: this.getColor(warningNames),
-            url: item.url,
-            reportDateTime: item.reportDateTime,
-            fields: fields.slice(0, 25)
-        });
+        const overviewEmbed = new EmbedBuilder()
+            .setDescription(BaseFormatter.truncateText(headlineDesc, 4096))
+            .setColor(color);
+        if (item.url) overviewEmbed.setURL(item.url);
+        embeds.push(overviewEmbed);
+
+        // 2. マーカー別 Embed（[新規] / [切替] / [解除]）
+        const byStatus = (label) => warnings.filter(w => (w.statusLabel || w.status) === label);
+
+        const newItems = byStatus('新規');
+        if (newItems.length > 0 && embeds.length < maxEmbeds - 1) {
+            embeds.push(BaseFormatter.buildBaseEmbed({
+                title: `[新規] ${newItems[0].warningName}`,
+                description: '\u200B',
+                color,
+                url: item.url,
+                fields: this.buildComboFields(newItems, 25)
+            }));
+        }
+
+        const switchItems = byStatus('切替');
+        if (switchItems.length > 0 && embeds.length < maxEmbeds - 1) {
+            const label = switchItems[0].lastKindName
+                ? `[切替] ${switchItems[0].warningName}（前: ${switchItems[0].lastKindName}）`
+                : `[切替] ${switchItems[0].warningName}`;
+            embeds.push(BaseFormatter.buildBaseEmbed({
+                title: label,
+                description: '\u200B',
+                color,
+                url: item.url,
+                fields: this.buildComboFields(switchItems, 25)
+            }));
+        }
+
+        const resolvedItems = byStatus('解除');
+        if (resolvedItems.length > 0 && embeds.length < maxEmbeds - 1) {
+            const areas = [...new Set(resolvedItems.map(w => w.areaName).filter(Boolean))];
+            embeds.push(BaseFormatter.buildBaseEmbed({
+                title: '[解除]',
+                description: this.formatAreaListWithOverflow(areas, 4000),
+                color: 0x95A5A6,
+                url: item.url,
+                fields: []
+            }));
+        }
+
+        // 3. 残り枠でマーカーなしの「現在の発令状況」（同じ組み合わせで集約）
+        const activeSource = activeWarnings.length > 0
+            ? activeWarnings
+            : warnings.filter(w => w.status !== '解除');
+
+        if (embeds.length < maxEmbeds && activeSource.length > 0) {
+            const fields = this.buildComboFields(activeSource, 25);
+            embeds.push(BaseFormatter.buildBaseEmbed({
+                title: `${item.prefName} 現在の発令状況`,
+                description: '\u200B',
+                color,
+                url: item.url,
+                fields
+            }));
+
+            if (fields.length >= 25) {
+                const top = [...activeSource].sort((a, b) => this.getCodeRank(b.code) - this.getCodeRank(a.code))[0];
+                const notice = `市町村は継続して「${top?.warningName || '警報・注意報'}」等が発令されています（一部地域は省略）`;
+                embeds[0].setDescription(BaseFormatter.truncateText(`${headlineDesc}\n${notice}`, 4096));
+            }
+        }
+
+        return embeds.slice(0, maxEmbeds);
+    }
+
+    static toEmbed(item, options = {}) {
+        return this.toEmbeds(item, options)[0] || null;
     }
 }

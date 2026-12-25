@@ -1,9 +1,9 @@
 'use strict';
 
 export class DiscordService {
-    constructor(client, chunkSize = 5) {
+    constructor(client, chunkSize = 10) {
         this.client = client;
-        this.chunkSize = chunkSize;
+        this.chunkSize = Math.min(Math.max(1, Number(chunkSize) || 10), 10);
     }
 
     async sendEmbeds(channelId, embeds, contentText = undefined) {

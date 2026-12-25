@@ -9,8 +9,9 @@ import { XMLParser } from 'fast-xml-parser';
 import { Client, GatewayIntentBits } from 'discord.js';
 
 import { ProcessedIdCache } from './cache/processedIdCache.js';
+import { ActiveWarningCache } from './cache/activeWarningCache.js';
 import { resolveModuleByUrl, getModuleByType } from './registry.js';
-import { DiscordService } from './services/discordService.js'; 
+import { DiscordService } from './services/discordService.js';
 import { exportBatchDebugLog } from './utils/debugExporter.js';
 
 const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
@@ -28,6 +29,7 @@ const FEED_URLS = [
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const xmlParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
 const cache = new ProcessedIdCache('./cache/processed_ids.json', 500);
+const activeCache = new ActiveWarningCache('./cache/active_warnings.json');
 let discordService = null;
 
 async function checkJMAFeeds() {
@@ -90,7 +92,7 @@ async function checkJMAFeeds() {
                 ? formatter.shouldNotifyAll(item)
                 : item.maxRank === 'HIGH';
             if (shouldSendAll) {
-                const embed = formatter.toEmbed(item, { highOnly: true }); 
+                const embed = formatter.toEmbed(item, { highOnly: true });
                 if (embed) allEmbeds.push(embed);
             }
         }
@@ -101,26 +103,32 @@ async function checkJMAFeeds() {
     }
 
     if (CHANNEL_CONFIG.normalChannelId) {
-        const normalEmbeds = []; // [+]
-        for (const item of batchList) { // [+]
-            const formatter = getModuleByType(item.type)?.formatter; // [+]
-            try { // [+]
-                const embed = formatter?.toEmbed(item, { highOnly: false }); // [+]
-                if (embed) normalEmbeds.push(embed); // [+]
-            } catch (err) { // [+]
-                console.error('[DEBUG] toEmbed error=', err); // [+]
-            } // [+]
-        } // [+]
-        console.log(`[DEBUG] normalEmbeds=${normalEmbeds.length}`); // [+]
+        const normalEmbeds = [];
+        for (const item of batchList) {
+            const formatter = getModuleByType(item.type)?.formatter;
+            if (!formatter) continue;
+            try {
+                activeCache.applyItem(item);
+                const activeWarnings = activeCache.getActiveByPref(item.prefName);
+                const embeds = typeof formatter.toEmbeds === 'function'
+                    ? formatter.toEmbeds(item, { activeWarnings })
+                    : [formatter.toEmbed(item, { highOnly: false })].filter(Boolean);
+                normalEmbeds.push(...embeds.filter(Boolean));
+            } catch (err) {
+                console.error('[DEBUG] toEmbeds error=', err);
+            }
+        }
+        console.log(`[DEBUG] normalEmbeds=${normalEmbeds.length}`);
         await discordService.sendEmbeds(CHANNEL_CONFIG.normalChannelId, normalEmbeds);
     }
 
     cache.save();
+    activeCache.save();
 }
 
 client.once('clientReady', (readyClient) => {
     console.log(`=== Logged in as ${readyClient.user.tag} ===`);
-    discordService = new DiscordService(readyClient);
+    discordService = new DiscordService(readyClient, 10);
     cron.schedule('* * * * *', checkJMAFeeds);
     console.log('JMA Feed Monitor Cron Started.');
 });

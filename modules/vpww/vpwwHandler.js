@@ -7,6 +7,13 @@ export class VpwwHandler {
         return HIGH_RANK_KEYWORDS.some(keyword => warningName.includes(keyword));
     }
 
+    static toStatusLabel(status, lastKindName) {
+        if (status === '解除') return '解除';
+        if (status === '発表') return '新規';
+        if (lastKindName || (status && status.includes('から'))) return '切替';
+        return '継続';
+    }
+
     static handle(entry, parsedXml) {
         const report = parsedXml?.Report;
         if (!report) return null;
@@ -15,9 +22,6 @@ export class VpwwHandler {
         const body = report.Body;
         if (!body) return null;
 
-        const areaNodes = body.MeteorologicalInfos?.Item;
-
-        // 都道府県名の取得（1. Head.Area の Name を優先 -> 2. Title からフォールバック判定）
         let prefName = '';
         const rawHeadAreas = head?.Area;
         const headAreaList = Array.isArray(rawHeadAreas) ? rawHeadAreas : (rawHeadAreas ? [rawHeadAreas] : []);
@@ -44,29 +48,34 @@ export class VpwwHandler {
 
         for (const item of items) {
             const areaName = item?.Area?.Name;
+            const areaCode = item?.Area?.Code ? String(item.Area.Code) : null;
             const kinds = item?.Kind ? (Array.isArray(item.Kind) ? item.Kind : [item.Kind]) : [];
 
             for (const kind of kinds) {
                 const status = kind?.Status;
                 const warningName = kind?.Name;
+                const code = Number(kind?.Code ?? 0);
+                const lastKindName = kind?.LastKind?.Name || null;
 
-                if (!areaName || !warningName || status === '発表警報・注意報はなし' || status === '解除') continue;
+                if (!areaName || !warningName || status === '発表警報・注意報はなし') continue;
 
-                const isHigh = this.isHighWarningName(warningName);
-                if (isHigh) {
-                    hasHighEmergency = true;
-                }
+                const isHigh = status !== '解除' && this.isHighWarningName(warningName);
+                if (isHigh) hasHighEmergency = true;
 
                 warningItems.push({
                     areaName,
+                    areaCode,
+                    prefName,
                     warningName,
+                    code,
                     status,
+                    statusLabel: this.toStatusLabel(status, lastKindName),
+                    lastKindName,
                     isHigh
                 });
             }
         }
 
-        if (warningItems.length === 0 && !areaNodes) return null;
         if (warningItems.length === 0) return null;
 
         return {
@@ -75,6 +84,7 @@ export class VpwwHandler {
             prefName,
             reportDateTime,
             headline,
+            headlines: [headline],
             url: entry.id,
             maxRank: hasHighEmergency ? 'HIGH' : 'NORMAL',
             warningItems
@@ -82,14 +92,21 @@ export class VpwwHandler {
     }
 
     static merge(existing, incoming) {
-        const seen = new Set(existing.warningItems.map(w => `${w.areaName}::${w.warningName}`));
+        const mergedHeadlines = [
+            ...(existing.headlines || [existing.headline]).filter(Boolean),
+            ...(incoming.headlines || [incoming.headline]).filter(Boolean)
+        ];
+        existing.headlines = [...new Set(mergedHeadlines)];
+        existing.headline = existing.headlines.map((t, i) => `${i + 1}. ${t}`).join('\n');
+
+        const map = new Map(
+            existing.warningItems.map(w => [`${w.areaCode || w.areaName}::${w.warningName}`, w])
+        );
         for (const w of incoming.warningItems) {
-            const key = `${w.areaName}::${w.warningName}`;
-            if (!seen.has(key)) {
-                existing.warningItems.push(w);
-                seen.add(key);
-            }
+            map.set(`${w.areaCode || w.areaName}::${w.warningName}`, w);
         }
+        existing.warningItems = [...map.values()];
+
         if (incoming.maxRank === 'HIGH') existing.maxRank = 'HIGH';
         if (incoming.reportDateTime) existing.reportDateTime = incoming.reportDateTime;
         if (incoming.url) existing.url = incoming.url;
