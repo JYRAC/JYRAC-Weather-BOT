@@ -1,0 +1,209 @@
+'use strict';
+
+import crypto from 'node:crypto';
+import { MessageFlags } from 'discord.js';
+import {
+    REGIONS,
+    setChannelCommand,
+    notifyListCommand,
+    notifyClearCommand,
+    buildConfigPanel,
+    buildAreasModal,
+    parseAreasInput
+} from '../commands/notifyConfig.js';
+
+const DRAFT_TTL_MS = 15 * 60 * 1000;
+
+export class CommandService {
+    constructor(guildConfigStore) {
+        this.store = guildConfigStore;
+        this.drafts = new Map();
+    }
+
+    getCommandDefinitions() {
+        return [
+            setChannelCommand.toJSON(),
+            notifyListCommand.toJSON(),
+            notifyClearCommand.toJSON()
+        ];
+    }
+
+    async registerGuildCommands(client, guildId) {
+        const guild = await client.guilds.fetch(guildId);
+        await guild.commands.set(this.getCommandDefinitions());
+    }
+
+    async registerAllGuildCommands(client) {
+        for (const [, guild] of client.guilds.cache) {
+            await guild.commands.set(this.getCommandDefinitions());
+        }
+    }
+
+    cleanupDrafts() {
+        const now = Date.now();
+        for (const [id, draft] of this.drafts.entries()) {
+            if (now - draft.updatedAt > DRAFT_TTL_MS) {
+                this.drafts.delete(id);
+            }
+        }
+    }
+
+    async handleInteraction(interaction) {
+        this.cleanupDrafts();
+
+        if (interaction.isChatInputCommand()) {
+            return this.handleSlashCommand(interaction);
+        }
+        if (interaction.isStringSelectMenu() || interaction.isButton()) {
+            return this.handleComponent(interaction);
+        }
+        if (interaction.isModalSubmit()) {
+            return this.handleModalSubmit(interaction);
+        }
+    }
+
+    async handleSlashCommand(interaction) {
+        const { commandName, guildId } = interaction;
+        if (!guildId) {
+            return interaction.reply({ content: 'サーバー内でのみ実行できます。', flags: MessageFlags.Ephemeral });
+        }
+
+        if (commandName === 'set-channel') {
+            const channel = interaction.options.getChannel('channel', true);
+            const mode = interaction.options.getString('mode') || 'normal';
+            const existing = this.store.getGuildRoutes(guildId).find(r => r.channelId === channel.id);
+
+            const draftId = crypto.randomBytes(6).toString('hex');
+            const prefs = existing?.prefs || [];
+            const matchedRegion = prefs.length === 1
+                ? REGIONS.find(r => r.prefs.includes(prefs[0]))?.key || '__ALL__'
+                : (prefs.length > 0 ? REGIONS.find(r => r.prefs.includes(prefs[0]))?.key || '__ALL__' : '__ALL__');
+
+            const draft = {
+                guildId,
+                userId: interaction.user.id,
+                channelId: channel.id,
+                type: existing?.type || 'VPWW',
+                mode,
+                regionKey: matchedRegion,
+                prefs,
+                areas: existing?.areas || [],
+                updatedAt: Date.now()
+            };
+            this.drafts.set(draftId, draft);
+
+            return interaction.reply({
+                ...buildConfigPanel(draftId, draft),
+                flags: MessageFlags.Ephemeral
+            });
+        }
+
+        if (commandName === 'notify-list') {
+            const routes = this.store.getGuildRoutes(guildId);
+            if (routes.length === 0) {
+                return interaction.reply({ content: 'このサーバーの通知設定はまだありません。', flags: MessageFlags.Ephemeral });
+            }
+            const lines = routes.map(r => {
+                const prefs = r.prefs?.length ? r.prefs.join('、') : '全域';
+                const areas = r.areas?.length ? `（市町村: ${r.areas.join('、')}）` : '';
+                return `• <#${r.channelId}> | ${r.type || 'VPWW'} | ${r.mode} | ${prefs}${areas}`;
+            });
+            return interaction.reply({ content: lines.join('\n'), flags: MessageFlags.Ephemeral });
+        }
+
+        if (commandName === 'notify-clear') {
+            const channel = interaction.options.getChannel('channel', true);
+            const removed = this.store.removeRoute(guildId, channel.id);
+            return interaction.reply({
+                content: removed > 0 ? `<#${channel.id}> の通知設定を削除しました。` : `<#${channel.id}> の設定は見つかりませんでした。`,
+                flags: MessageFlags.Ephemeral
+            });
+        }
+    }
+
+    async handleComponent(interaction) {
+        const [prefix, action, draftId] = interaction.customId.split(':');
+        if (prefix !== 'cfg') return;
+
+        const draft = this.drafts.get(draftId);
+        if (!draft) {
+            return interaction.reply({ content: '設定パネルの有効期限が切れました。`/set-channel` からやり直してください。', flags: MessageFlags.Ephemeral });
+        }
+        if (draft.userId !== interaction.user.id) {
+            return interaction.reply({ content: '操作した本人のみ設定できます。', flags: MessageFlags.Ephemeral });
+        }
+
+        draft.updatedAt = Date.now();
+
+        if (action === 'type') {
+            draft.type = interaction.values[0] || 'VPWW';
+            return interaction.update(buildConfigPanel(draftId, draft));
+        }
+
+        if (action === 'region') {
+            const selected = interaction.values[0];
+            draft.regionKey = selected;
+            if (selected === '__ALL__') {
+                draft.prefs = [];
+                draft.areas = [];
+            }
+            return interaction.update(buildConfigPanel(draftId, draft));
+        }
+
+        if (action === 'prefs') {
+            draft.prefs = interaction.values || [];
+            if (draft.prefs.length !== 1) {
+                draft.areas = [];
+            }
+            return interaction.update(buildConfigPanel(draftId, draft));
+        }
+
+        if (action === 'areas_modal') {
+            return interaction.showModal(buildAreasModal(draftId, draft.areas));
+        }
+
+        if (action === 'areas_clear') {
+            draft.areas = [];
+            return interaction.update(buildConfigPanel(draftId, draft));
+        }
+
+        if (action === 'save') {
+            const saved = this.store.upsertRoute(draft.guildId, {
+                channelId: draft.channelId,
+                type: draft.type,
+                mode: draft.mode,
+                prefs: draft.prefs,
+                areas: draft.areas
+            });
+            this.drafts.delete(draftId);
+            const prefsText = saved.prefs.length ? saved.prefs.join('、') : '全域';
+            const areasText = saved.areas.length ? ` / 市町村: ${saved.areas.join('、')}` : '';
+            return interaction.update({
+                content: `保存しました: <#${saved.channelId}>（${saved.type} / ${saved.mode} / ${prefsText}${areasText}）`,
+                components: []
+            });
+        }
+
+        if (action === 'cancel') {
+            this.drafts.delete(draftId);
+            return interaction.update({ content: '設定をキャンセルしました。', components: [] });
+        }
+    }
+
+    async handleModalSubmit(interaction) {
+        const [prefix, action, draftId] = interaction.customId.split(':');
+        if (prefix !== 'cfg' || action !== 'areas_submit') return;
+
+        const draft = this.drafts.get(draftId);
+        if (!draft) {
+            return interaction.reply({ content: '設定パネルの有効期限が切れました。', flags: MessageFlags.Ephemeral });
+        }
+
+        const raw = interaction.fields.getTextInputValue('areas_text') || '';
+        const parsed = parseAreasInput(raw);
+        draft.areas = [...new Set([...draft.areas, ...parsed])];
+        draft.updatedAt = Date.now();
+
+        return interaction.update(buildConfigPanel(draftId, draft));
+    }
+}

@@ -14,6 +14,9 @@ import { resolveModuleByUrl, getModuleByType } from './registry.js';
 import { DiscordService } from './services/discordService.js';
 import { exportBatchDebugLog } from './utils/debugExporter.js';
 
+import { GuildConfigStore } from './config/guildConfigStore.js';
+import { CommandService } from './services/commandService.js';
+
 const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
 const CHANNEL_CONFIG = {
     normalChannelId: process.env.NORMAL_CHANNEL_ID,
@@ -31,6 +34,9 @@ const xmlParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: 
 const cache = new ProcessedIdCache('./cache/processed_ids.json', 500);
 const activeCache = new ActiveWarningCache('./cache/active_warnings.json');
 let discordService = null;
+
+const guildConfigStore = new GuildConfigStore('./config/guild_configs.json');
+const commandService = new CommandService(guildConfigStore);
 
 async function checkJMAFeeds() {
     console.log(`\n[${new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })}] Checking JMA Feeds...`);
@@ -121,9 +127,18 @@ async function checkJMAFeeds() {
     activeCache.save();
 }
 
-client.once('clientReady', (readyClient) => {
+client.on('interactionCreate', async (interaction) => {
+    try {
+        await commandService.handleInteraction(interaction);
+    } catch (err) {
+        console.error('[Interaction Error]', err);
+    }
+});
+
+client.once('clientReady', async (readyClient) => {
     console.log(`=== Logged in as ${readyClient.user.tag} ===`);
     discordService = new DiscordService(readyClient, 5);
+    await commandService.registerAllGuildCommands(readyClient);
     cron.schedule('* * * * *', checkJMAFeeds);
     console.log('JMA Feed Monitor Cron Started.');
 });
