@@ -15,14 +15,29 @@ export class ActiveWarningCache {
         return `name:${String(areaName || '').trim()}`;
     }
 
+    static parseTimestamp(value) {
+        if (!value) return null;
+        const ts = Date.parse(String(value));
+        return Number.isFinite(ts) ? ts : null;
+    }
+
+    static isOlder(incomingTime, existingTime) {
+        const incTs = ActiveWarningCache.parseTimestamp(incomingTime);
+        const curTs = ActiveWarningCache.parseTimestamp(existingTime);
+        if (incTs === null || curTs === null) return false;
+        return incTs < curTs;
+    }
+
     load() {
         try {
             if (!fs.existsSync(this.filePath)) return;
             const raw = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
             for (const [areaKey, entries] of Object.entries(raw || {})) {
                 const map = new Map();
-                for (const [warningName, info] of Object.entries(entries || {})) {
-                    map.set(warningName, info);
+                for (const [kindKey, info] of Object.entries(entries || {})) {
+                    const codeNum = Number(info?.code ?? 0);
+                    const key = codeNum > 0 ? `code:${codeNum}` : kindKey;
+                    map.set(key, { ...info, code: codeNum });
                 }
                 this.byArea.set(areaKey, map);
             }
@@ -55,33 +70,55 @@ export class ActiveWarningCache {
         for (const w of item?.warningItems || []) {
             if (!w?.areaName) continue;
             const areaKey = ActiveWarningCache.makeAreaKey(w.areaCode, w.areaName);
+            const codeNum = Number(w.code ?? 0);
+            const kindKey = codeNum > 0
+                ? `code:${codeNum}`
+                : (w.warningName ? `name:${w.warningName}` : null);
 
             if (w.status === '解除' || w.status === '発表警報・注意報はなし') {
-                if (!w.warningName) {
-                    this.byArea.delete(areaKey);
-                } else if (this.byArea.has(areaKey)) {
-                    const map = this.byArea.get(areaKey);
-                    map.delete(w.warningName);
-                    if (map.size === 0) this.byArea.delete(areaKey);
+                if (!kindKey) {
+                    const existingMap = this.byArea.get(areaKey);
+                    if (!existingMap) continue;
+                    const hasNewer = [...existingMap.values()].some(
+                        info => ActiveWarningCache.isOlder(reportDateTime, info?.reportDateTime)
+                    );
+                    if (!hasNewer) this.byArea.delete(areaKey);
+                    continue;
                 }
+
+                const map = this.byArea.get(areaKey);
+                if (!map) continue;
+
+                const existing = map.get(kindKey);
+                if (existing && ActiveWarningCache.isOlder(reportDateTime, existing.reportDateTime)) {
+                    continue;
+                }
+
+                map.delete(kindKey);
+                if (map.size === 0) this.byArea.delete(areaKey);
                 continue;
             }
 
-            if (!w.warningName) continue;
-            let map = this.byArea.get(areaKey);
+            if (!w.warningName || !kindKey) continue;
 
+            let map = this.byArea.get(areaKey);
             if (!map) {
                 map = new Map();
                 this.byArea.set(areaKey, map);
             }
 
-            map.set(w.warningName, {
+            const existing = map.get(kindKey);
+            if (existing && ActiveWarningCache.isOlder(reportDateTime, existing.reportDateTime)) {
+                continue;
+            }
+
+            map.set(kindKey, {
                 areaKey,
                 areaCode: w.areaCode || null,
                 areaName: w.areaName,
                 prefName: w.prefName || prefName,
                 warningName: w.warningName,
-                code: Number(w.code ?? 0),
+                code: codeNum,
                 reportDateTime
             });
         }
