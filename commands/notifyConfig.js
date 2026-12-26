@@ -50,7 +50,6 @@ export const notifyListCommand = new SlashCommandBuilder()
 export const resetCacheCommand = new SlashCommandBuilder()
     .setName('reset')
     .setDescription('キャッシュをリセットします')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand(sub => sub
         .setName('cache')
         .setDescription('警報キャッシュと処理済みIDをクリアし、VPWWから再構築します')
