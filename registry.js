@@ -2,18 +2,12 @@
 
 import { VpwwHandler } from './modules/vpww/vpwwHandler.js';
 import { VpwwFormatter } from './modules/vpww/vpwwFormatter.js';
-import { VpwsHandler } from './modules/vpws/vpwsHandler.js';
 
 const TYPE_MODULES = {
     VPWW: {
         codes: ['VPWW55', 'VPWW56', 'VPWW57', 'VPWW58', 'VPWW59', 'VPWW60', 'VPWW61'],
         handler: VpwwHandler,
         formatter: VpwwFormatter
-    },
-    VPWS: {
-        codes: ['VPWS50'],
-        handler: VpwsHandler,
-        formatter: null
     }
 };
 

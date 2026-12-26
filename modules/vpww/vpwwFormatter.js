@@ -114,7 +114,35 @@ export class VpwwFormatter {
             }));
     }
 
-    static toEmbed(item, { highOnly = false, activeWarnings = [] } = {}) {
+    static toEmbed(item, { highOnly = false, activeOnly = false, activeWarnings = [] } = {}) {
+        if (activeOnly) {
+            const activeSource = (activeWarnings || []).filter(w =>
+                w.status !== '解除' && w.statusLabel !== '解除'
+            );
+            const fields = activeSource.length > 0
+                ? this.buildComboFields(activeSource, '', 25)
+                : [];
+
+            if (fields.length > 0) {
+                const [first, ...rest] = fields;
+                fields.splice(0, fields.length, {
+                    name: '<現在の発令状況>',
+                    value: BaseFormatter.truncateText(`**${first.name}**\n${first.value}`, MAX_FIELD_VALUE_LENGTH),
+                    inline: false
+                }, ...rest);
+            }
+
+            return BaseFormatter.buildBaseEmbed({
+                title: `【${item.prefName}】現在の発令状況${BaseFormatter.formatDateSuffix(item.reportDateTime)}`,
+                description: activeSource.length > 0
+                    ? '市町村レベルの現在の発令状況です。'
+                    : '現在、発令中の警報・注意報はありません。',
+                color: this.getColor(activeSource.map(w => w.warningName), activeSource.map(w => w.code)),
+                reportDateTime: item.reportDateTime,
+                fields
+            });
+        }
+
         let targetWarnings = [...(item.warningItems || [])];
         if (highOnly) {
             const filtered = targetWarnings.filter(w => w.isHigh);
@@ -169,12 +197,41 @@ export class VpwwFormatter {
 
         const resolvedItems = byStatus('解除');
         if (resolvedItems.length > 0) {
-            const areas = [...new Set(resolvedItems.map(w => w.areaName).filter(Boolean))];
-            addFieldSafely({
-                name: '[解除]',
-                value: this.formatAreaListWithOverflow(areas, MAX_FIELD_VALUE_LENGTH),
-                inline: false
-            });
+            const partialByWarning = new Map();
+            const fullyResolvedAreas = [];
+
+            for (const w of resolvedItems) {
+                const areaKey = w.areaCode || w.areaName;
+                const remaining = activeWarnings.filter(active =>
+                    (active.areaCode || active.areaName) === areaKey
+                );
+
+                if (remaining.length > 0) {
+                    if (w.warningName) {
+                        const areas = partialByWarning.get(w.warningName) || [];
+                        if (!areas.includes(w.areaName)) areas.push(w.areaName);
+                        partialByWarning.set(w.warningName, areas);
+                    }
+                } else if (w.areaName && !fullyResolvedAreas.includes(w.areaName)) {
+                    fullyResolvedAreas.push(w.areaName);
+                }
+            }
+
+            for (const [warningName, areas] of partialByWarning.entries()) {
+                addFieldSafely({
+                    name: BaseFormatter.truncateText(`[解除] ${warningName}`, 256),
+                    value: this.formatAreaListWithOverflow(areas, MAX_FIELD_VALUE_LENGTH),
+                    inline: false
+                });
+            }
+
+            if (fullyResolvedAreas.length > 0) {
+                addFieldSafely({
+                    name: '[解除]',
+                    value: this.formatAreaListWithOverflow(fullyResolvedAreas, MAX_FIELD_VALUE_LENGTH),
+                    inline: false
+                });
+            }
         }
 
         // 2. 現在の発令状況セクション（他種別は維持しつつ、今回解除されたものは除外）

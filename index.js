@@ -11,7 +11,7 @@ import { Client, GatewayIntentBits } from 'discord.js';
 import { ProcessedIdCache } from './cache/processedIdCache.js';
 import { ActiveWarningCache } from './cache/activeWarningCache.js';
 import { resolveModuleByUrl, getModuleByType } from './registry.js';
-import { VpwsInitializer } from './modules/vpws/vpwsInitializer.js';
+import { VpwwInitializer } from './modules/vpww/vpwwInitializer.js';
 import { DiscordService } from './services/discordService.js';
 import { exportBatchDebugLog } from './utils/debugExporter.js';
 
@@ -38,10 +38,77 @@ let discordService = null;
 
 const guildConfigStore = new GuildConfigStore('./config/guild_configs.json');
 const commandService = new CommandService(guildConfigStore);
-const vpwsInitializer = new VpwsInitializer(FEED_URLS, activeCache);
+const vpwwInitializer = new VpwwInitializer(FEED_URLS, activeCache, cache);
 
 async function initializeActiveWarningCache() {
-    await vpwsInitializer.initialize();
+    await vpwwInitializer.initialize();
+    await sendInitialActiveWarningStatus();
+}
+
+function getActivePrefNames() {
+    const prefNames = new Set();
+    for (const map of activeCache.byArea.values()) {
+        for (const info of map.values()) {
+            if (info.prefName) prefNames.add(info.prefName);
+        }
+    }
+    return [...prefNames];
+}
+
+async function sendInitialActiveWarningStatus() {
+    if (!discordService) return;
+
+    const routes = guildConfigStore.getAllRoutes().filter(r => (r.type || 'VPWW') === 'VPWW');
+    const formatter = getModuleByType('VPWW')?.formatter;
+    if (!formatter) return;
+
+    for (const route of routes) {
+        const prefNames = Array.isArray(route.prefs) && route.prefs.length > 0
+            ? route.prefs
+            : getActivePrefNames();
+
+        for (const prefName of prefNames) {
+            const activeWarnings = activeCache.getActiveByPref(prefName);
+            if (activeWarnings.length === 0) continue;
+
+            const areaSet = Array.isArray(route.areas) && route.areas.length > 0
+                ? new Set(route.areas)
+                : null;
+            const filteredWarnings = areaSet
+                ? activeWarnings.filter(w => areaSet.has(w.areaName))
+                : activeWarnings;
+            if (filteredWarnings.length === 0) continue;
+
+            const item = {
+                prefName,
+                title: '現在の発令状況',
+                headline: '現在の発令状況を表示しています',
+                reportDateTime: filteredWarnings[0]?.reportDateTime || ''
+            };
+            const embed = formatter.toEmbed(item, { activeOnly: true, activeWarnings: filteredWarnings });
+            if (embed) await discordService.sendEmbeds(route.channelId, [embed]);
+        }
+    }
+
+    if (CHANNEL_CONFIG.normalChannelId) {
+        for (const prefName of getActivePrefNames()) {
+            const activeWarnings = activeCache.getActiveByPref(prefName);
+            if (activeWarnings.length === 0) continue;
+            const item = { prefName, title: '現在の発令状況', reportDateTime: activeWarnings[0]?.reportDateTime || '' };
+            const embed = formatter.toEmbed(item, { activeOnly: true, activeWarnings });
+            if (embed) await discordService.sendEmbeds(CHANNEL_CONFIG.normalChannelId, [embed]);
+        }
+    }
+
+    if (CHANNEL_CONFIG.allChannelId) {
+        for (const prefName of getActivePrefNames()) {
+            const activeWarnings = activeCache.getActiveByPref(prefName);
+            if (activeWarnings.length === 0) continue;
+            const item = { prefName, title: '現在の発令状況', reportDateTime: activeWarnings[0]?.reportDateTime || '' };
+            const embed = formatter.toEmbed(item, { activeOnly: true, activeWarnings });
+            if (embed) await discordService.sendEmbeds(CHANNEL_CONFIG.allChannelId, [embed]);
+        }
+    }
 }
 
 async function checkJMAFeeds() {
@@ -181,7 +248,6 @@ client.once('clientReady', async (readyClient) => {
     await initializeActiveWarningCache();
     await commandService.registerAllGuildCommands(readyClient);
     cron.schedule('* * * * *', checkJMAFeeds);
-    cron.schedule('*/10 * * * *', initializeActiveWarningCache);
     console.log('JMA Feed Monitor Cron Started.');
 });
 

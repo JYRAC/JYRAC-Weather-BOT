@@ -53,17 +53,22 @@ export class ActiveWarningCache {
         const prefName = item?.prefName || '';
 
         for (const w of item?.warningItems || []) {
-            if (!w?.areaName || !w?.warningName) continue;
+            if (!w?.areaName) continue;
             const areaKey = ActiveWarningCache.makeAreaKey(w.areaCode, w.areaName);
-            let map = this.byArea.get(areaKey);
 
             if (w.status === '解除' || w.status === '発表警報・注意報はなし') {
-                if (map) {
+                if (!w.warningName) {
+                    this.byArea.delete(areaKey);
+                } else if (this.byArea.has(areaKey)) {
+                    const map = this.byArea.get(areaKey);
                     map.delete(w.warningName);
                     if (map.size === 0) this.byArea.delete(areaKey);
                 }
                 continue;
             }
+
+            if (!w.warningName) continue;
+            let map = this.byArea.get(areaKey);
 
             if (!map) {
                 map = new Map();

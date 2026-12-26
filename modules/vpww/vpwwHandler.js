@@ -7,10 +7,13 @@ export class VpwwHandler {
         return HIGH_RANK_KEYWORDS.some(keyword => warningName.includes(keyword));
     }
 
-    static toStatusLabel(status, lastKindName) {
+    static toStatusLabel(status, lastKindName, changeStatus, warningName) {
         if (status === '解除' || String(status || '').includes('解除')) return '解除';
+
+        const hasKindChange = String(changeStatus || '').includes('警報・注意報種別に変化有');
+        if (hasKindChange && lastKindName && lastKindName !== warningName) return '切替';
         if (status === '発表') return '新規';
-        if (lastKindName || (status && status.includes('から'))) return '切替';
+        if (String(status || '').includes('から') && lastKindName) return '切替';
         return '継続';
     }
 
@@ -56,7 +59,24 @@ export class VpwwHandler {
                 const code = Number(kind?.Code ?? 0);
                 const lastKindName = kind?.LastKind?.Name || null;
 
-                if (!areaName || !warningName || status === '発表警報・注意報はなし') continue;
+                if (!areaName) continue;
+
+                if (status === '発表警報・注意報はなし') {
+                    warningItems.push({
+                        areaName,
+                        areaCode,
+                        prefName,
+                        warningName: null,
+                        code: 0,
+                        status: '解除',
+                        statusLabel: '解除',
+                        lastKindName: null,
+                        isHigh: false
+                    });
+                    continue;
+                }
+
+                if (!warningName) continue;
 
                 const isHigh = status !== '解除' && this.isHighWarningName(warningName);
                 if (isHigh) hasHighEmergency = true;
@@ -68,7 +88,7 @@ export class VpwwHandler {
                     warningName,
                     code,
                     status,
-                    statusLabel: this.toStatusLabel(status, lastKindName),
+                    statusLabel: this.toStatusLabel(status, lastKindName, item?.ChangeStatus, warningName),
                     lastKindName,
                     isHigh
                 });
