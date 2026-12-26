@@ -20,6 +20,7 @@ export class VpwwHandler {
     static handle(entry, parsedXml) {
         const report = parsedXml?.Report;
         if (!report) return null;
+        const sourceCode = String(entry?.id || '').match(/VPWW\d+/)?.[0] || '';
 
         const head = report.Head;
         const body = report.Body;
@@ -76,7 +77,8 @@ export class VpwwHandler {
                         status: '解除',
                         statusLabel: '解除',
                         lastKindName: null,
-                        isHigh: false
+                        isHigh: false,
+                        sourceCode
                     });
                     continue;
                 }
@@ -95,7 +97,8 @@ export class VpwwHandler {
                     status,
                     statusLabel: this.toStatusLabel(status, lastKindName, item?.ChangeStatus, warningName),
                     lastKindName,
-                    isHigh
+                    isHigh,
+                    sourceCode
                 });
             }
         }
@@ -126,10 +129,10 @@ export class VpwwHandler {
             : (existing.headlines[0] || '詳細情報なし');
 
         const map = new Map(
-            existing.warningItems.map(w => [`${w.areaCode || w.areaName}::${w.warningName}`, w])
+            existing.warningItems.map(w => [`${w.areaCode || w.areaName}::${w.warningName || ''}::${w.sourceCode || ''}`, w])
         );
         for (const w of incoming.warningItems) {
-            map.set(`${w.areaCode || w.areaName}::${w.warningName}`, w);
+            map.set(`${w.areaCode || w.areaName}::${w.warningName || ''}::${w.sourceCode || ''}`, w);
         }
         existing.warningItems = [...map.values()];
 

@@ -209,14 +209,24 @@ export class VpwwFormatter {
             for (const [areaKey, items] of resolvedByArea) {
                 const namedItems = items.filter(w => w.warningName);
                 let warningNames = [...new Set(namedItems.map(w => w.warningName))];
-                if (warningNames.length === 0) {
+                for (const unnamedItem of items.filter(w => !w.warningName)) {
                     const areaNames = new Set(items.map(w => w.areaName).filter(Boolean));
-                    warningNames = [...new Set(previousActiveWarnings
+                    const candidates = previousActiveWarnings
                         .filter(w => (w.areaCode || w.areaName) === areaKey || areaNames.has(w.areaName))
                         .map(w => w.warningName)
-                        .filter(Boolean))];
+                        .filter(Boolean);
+                    const sourceCode = unnamedItem.sourceCode || '';
+                    const matchesSource = candidates.filter(name => {
+                        if (sourceCode.includes('VPWW58')) return /暴風|強風|風雪/.test(name);
+                        if (sourceCode.includes('VPWW59')) return /波浪/.test(name);
+                        if (sourceCode.includes('VPWW60')) return /大雪|着雪|風雪/.test(name);
+                        if (sourceCode.includes('VPWW61')) return /雷|着雪|霧|乾燥|低温|なだれ|融雪/.test(name);
+                        return true;
+                    });
+                    warningNames.push(...matchesSource);
                 }
-                const kinds = warningNames.length > 0 ? warningNames : [null];
+                warningNames = [...new Set(warningNames)];
+                const kinds = warningNames;
                 const areaName = items.find(w => w.areaName)?.areaName;
 
                 for (const kind of kinds) {
