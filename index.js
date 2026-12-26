@@ -32,7 +32,7 @@ const FEED_URLS = [
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const xmlParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', parseTagValue: false });
-const cache = new ProcessedIdCache('./cache/processed_ids.json', 500);
+const cache = new ProcessedIdCache('./cache/processed_ids.json', 1000);
 const activeCache = new ActiveWarningCache('./cache/active_warnings.json');
 let discordService = null;
 

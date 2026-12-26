@@ -3,7 +3,7 @@
 import fs from 'fs';
 
 export class ProcessedIdCache {
-    constructor(filePath = './cache/processed_ids.json', maxKeep = 500) {
+    constructor(filePath = './cache/processed_ids.json', maxKeep = 1000) {
         this.filePath = filePath;
         this.maxKeep = maxKeep;
         this.ids = new Set();
