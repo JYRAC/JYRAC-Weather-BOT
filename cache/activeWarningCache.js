@@ -31,6 +31,10 @@ export class ActiveWarningCache {
         }
     }
 
+    clear() {
+        this.byArea.clear();
+    }
+
     save() {
         try {
             fs.mkdirSync(path.dirname(this.filePath), { recursive: true });

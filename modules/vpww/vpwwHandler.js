@@ -20,7 +20,6 @@ export class VpwwHandler {
 
         const head = report.Head;
         const body = report.Body;
-        if (!body) return null;
 
         let prefName = '';
         const rawHeadAreas = head?.Area;
@@ -39,7 +38,7 @@ export class VpwwHandler {
         const reportDateTime = head?.ReportDateTime || entry.updated || '';
         const headline = head?.Headline?.Text || '詳細情報なし';
 
-        const warningBlocks = Array.isArray(body.Warning) ? body.Warning : (body.Warning ? [body.Warning] : []);
+        const warningBlocks = Array.isArray(body?.Warning) ? body.Warning : (body?.Warning ? [body.Warning] : []);
         const targetBlock = warningBlocks.find(w => w?.['@_type'] === '気象警報・注意報（市町村等）');
         const items = targetBlock?.Item ? (Array.isArray(targetBlock.Item) ? targetBlock.Item : [targetBlock.Item]) : [];
 

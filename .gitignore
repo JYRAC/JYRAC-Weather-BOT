@@ -14,5 +14,8 @@ logs/
 cache/processed_ids.json
 cache/active_warnings.json
 
+# Copilot
+copilot/
+
 # Test files
 test_xml.js

@@ -11,6 +11,7 @@ import { Client, GatewayIntentBits } from 'discord.js';
 import { ProcessedIdCache } from './cache/processedIdCache.js';
 import { ActiveWarningCache } from './cache/activeWarningCache.js';
 import { resolveModuleByUrl, getModuleByType } from './registry.js';
+import { VpwsInitializer } from './modules/vpws/vpwsInitializer.js';
 import { DiscordService } from './services/discordService.js';
 import { exportBatchDebugLog } from './utils/debugExporter.js';
 
@@ -30,13 +31,18 @@ const FEED_URLS = [
 ];
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-const xmlParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+const xmlParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', parseTagValue: false });
 const cache = new ProcessedIdCache('./cache/processed_ids.json', 500);
 const activeCache = new ActiveWarningCache('./cache/active_warnings.json');
 let discordService = null;
 
 const guildConfigStore = new GuildConfigStore('./config/guild_configs.json');
 const commandService = new CommandService(guildConfigStore);
+const vpwsInitializer = new VpwsInitializer(FEED_URLS, activeCache);
+
+async function initializeActiveWarningCache() {
+    await vpwsInitializer.initialize();
+}
 
 async function checkJMAFeeds() {
     console.log(`\n[${new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })}] Checking JMA Feeds...`);
@@ -172,8 +178,10 @@ client.on('interactionCreate', async (interaction) => {
 client.once('clientReady', async (readyClient) => {
     console.log(`=== Logged in as ${readyClient.user.tag} ===`);
     discordService = new DiscordService(readyClient, 5);
+    await initializeActiveWarningCache();
     await commandService.registerAllGuildCommands(readyClient);
     cron.schedule('* * * * *', checkJMAFeeds);
+    cron.schedule('*/10 * * * *', initializeActiveWarningCache);
     console.log('JMA Feed Monitor Cron Started.');
 });
 

@@ -195,8 +195,8 @@ export class VpwwFormatter {
             if (activeFields.length > 0) {
                 const [first, ...rest] = activeFields;
                 addFieldSafely({
-                    name: BaseFormatter.truncateText(`現在の発令状況（${first.name}）`, 256),
-                    value: first.value,
+                    name: `<現在の発令状況>`,
+                    value: BaseFormatter.truncateText(`**${first.name}**\n${first.value}`, MAX_FIELD_VALUE_LENGTH),
                     inline: false
                 });
                 for (const f of rest) {
