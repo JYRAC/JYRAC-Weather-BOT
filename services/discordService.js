@@ -6,6 +6,17 @@ export class DiscordService {
         this.chunkSize = Math.min(Math.max(1, Number(chunkSize) || 5), 10);
     }
 
+    async sendMessage(channelId, content) {
+        if (!channelId || !content) return;
+        try {
+            const channel = await this.client.channels.fetch(channelId);
+            if (!channel) return;
+            await channel.send({ content });
+        } catch (err) {
+            console.error(`[Discord Send Error] Channel ID (${channelId}):`, err.message);
+        }
+    }
+
     async sendEmbeds(channelId, embeds, contentText = undefined) {
         if (!channelId || !embeds || embeds.length === 0) return;
         try {
