@@ -45,7 +45,6 @@ async function resetCaches() {
     activeCache.clear();
     activeCache.save();
     await vpwwInitializer.initialize();
-    await sendInitialActiveWarningStatus({ includeAllChannel: false });
 }
 
 const commandService = new CommandService(guildConfigStore, resetCaches);

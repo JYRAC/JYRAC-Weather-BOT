@@ -122,7 +122,7 @@ export class CommandService {
 
             try {
                 await this.resetCacheCallback();
-                return interaction.editReply({ content: '警報キャッシュと処理済みIDをリセットし、VPWWから再構築しました。' });
+                return interaction.editReply({ content: 'キャッシュを再構築しました。' });
             } catch (err) {
                 console.error('[ResetCache] error:', err);
                 return interaction.editReply({ content: 'キャッシュのリセット中にエラーが発生しました。' });
