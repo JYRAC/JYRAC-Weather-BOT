@@ -172,7 +172,10 @@ async function checkJMAFeeds() {
             }
         }
 
-        if (CHANNEL_CONFIG.normalChannelId) {
+        const normalChannelHasRoute = routes.some(
+            route => String(route.channelId) === String(CHANNEL_CONFIG.normalChannelId)
+        );
+        if (CHANNEL_CONFIG.normalChannelId && !normalChannelHasRoute) {
             try {
                 const embed = formatter.toEmbed(item, { highOnly: false, activeWarnings });
                 if (embed) {
