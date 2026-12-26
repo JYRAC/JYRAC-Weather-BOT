@@ -152,7 +152,8 @@ export class VpwwFormatter {
         if (switchItems.length > 0) {
             const byPrev = new Map();
             for (const w of switchItems) {
-                const key = w.lastKindName ? `${w.warningName}（前: ${w.lastKindName}）` : w.warningName;
+                const hasDiffPrev = w.lastKindName && w.lastKindName !== w.warningName;
+                const key = hasDiffPrev ? `${w.warningName}（前: ${w.lastKindName}）` : w.warningName;
                 const list = byPrev.get(key) || [];
                 list.push(w.areaName);
                 byPrev.set(key, list);
@@ -176,21 +177,29 @@ export class VpwwFormatter {
             });
         }
 
-        // 2. 現在の発令状況セクション（マーカーなし・組み合わせ集約）
-        const activeSource = activeWarnings.length > 0
+        // 2. 現在の発令状況セクション（他種別は維持しつつ、今回解除されたものは除外）
+        const resolvedSet = new Set(
+            resolvedItems.map(w => `${w.areaCode || w.areaName}::${w.warningName}`)
+        );
+        const rawActive = activeWarnings.length > 0
             ? activeWarnings
-            : targetWarnings.filter(w => w.status !== '解除');
+            : targetWarnings.filter(w => w.status !== '解除' && w.statusLabel !== '解除');
+
+        const activeSource = rawActive.filter(w => {
+            if (w.status === '解除' || w.statusLabel === '解除') return false;
+            return !resolvedSet.has(`${w.areaCode || w.areaName}::${w.warningName}`);
+        });
 
         if (activeSource.length > 0) {
             const activeFields = this.buildComboFields(activeSource, '', 25);
             if (activeFields.length > 0) {
-                const first = activeFields[0];
+                const [first, ...rest] = activeFields;
                 addFieldSafely({
-                    name: `<現在の発令状況>`,
-                    value: BaseFormatter.truncateText(`**${first.name}**\n${first.value}`, MAX_FIELD_VALUE_LENGTH),
+                    name: BaseFormatter.truncateText(`現在の発令状況（${first.name}）`, 256),
+                    value: first.value,
                     inline: false
                 });
-                for (const f of activeFields.slice(1)) {
+                for (const f of rest) {
                     addFieldSafely(f);
                 }
             }

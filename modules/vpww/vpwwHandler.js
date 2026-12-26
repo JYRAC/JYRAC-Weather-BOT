@@ -8,7 +8,7 @@ export class VpwwHandler {
     }
 
     static toStatusLabel(status, lastKindName) {
-        if (status === '解除') return '解除';
+        if (status === '解除' || String(status || '').includes('解除')) return '解除';
         if (status === '発表') return '新規';
         if (lastKindName || (status && status.includes('から'))) return '切替';
         return '継続';

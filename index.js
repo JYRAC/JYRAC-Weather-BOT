@@ -89,30 +89,64 @@ async function checkJMAFeeds() {
 
     exportBatchDebugLog(batchList);
 
-    if (CHANNEL_CONFIG.allChannelId) {
-        for (const item of batchList) {
-            const formatter = getModuleByType(item.type)?.formatter;
-            if (!formatter) continue;
+    const routes = guildConfigStore.getAllRoutes().filter(r => (r.type || 'VPWW') === 'VPWW');
+
+    for (const item of batchList) {
+        const mod = getModuleByType(item.type);
+        const formatter = mod?.formatter;
+        if (!formatter) continue;
+
+        try {
+            activeCache.applyItem(item);
+        } catch (err) {
+            console.error('[ActiveCache] applyItem error:', err);
+        }
+        const activeWarnings = activeCache.getActiveByPref(item.prefName);
+
+        // 1. ギルド設定ルート（VPWW）
+        for (const route of routes) {
+            if (route.type && route.type !== item.type) continue;
+            if (Array.isArray(route.prefs) && route.prefs.length > 0 && !route.prefs.includes(item.prefName)) {
+                continue;
+            }
+
+            let targetItem = item;
+            if (Array.isArray(route.areas) && route.areas.length > 0) {
+                const areaSet = new Set(route.areas);
+                const filteredWarnings = (item.warningItems || []).filter(w => areaSet.has(w.areaName));
+                if (filteredWarnings.length === 0) continue;
+                targetItem = { ...item, warningItems: filteredWarnings };
+            }
+
+            const highOnly = route.mode === 'all';
+            if (highOnly) {
+                const shouldSendAll = typeof formatter.shouldNotifyAll === 'function'
+                    ? formatter.shouldNotifyAll(targetItem)
+                    : targetItem.maxRank === 'HIGH';
+                if (!shouldSendAll) continue;
+            }
+
+            const embed = formatter.toEmbed(targetItem, { highOnly, activeWarnings });
+            if (embed) {
+                await discordService.sendEmbeds(route.channelId, [embed]);
+            }
+        }
+
+        // 2. 既存環境変数フォールバック（未移行ギルド/単体運用向け）
+        if (CHANNEL_CONFIG.allChannelId) {
             const shouldSendAll = typeof formatter.shouldNotifyAll === 'function'
                 ? formatter.shouldNotifyAll(item)
                 : item.maxRank === 'HIGH';
-            if (!shouldSendAll) continue;
-
-            const activeWarnings = activeCache.getActiveByPref(item.prefName);
-            const embed = formatter.toEmbed(item, { highOnly: true, activeWarnings });
-            if (embed) {
-                await discordService.sendEmbeds(CHANNEL_CONFIG.allChannelId, [embed]);
+            if (shouldSendAll) {
+                const embed = formatter.toEmbed(item, { highOnly: true, activeWarnings });
+                if (embed) {
+                    await discordService.sendEmbeds(CHANNEL_CONFIG.allChannelId, [embed]);
+                }
             }
         }
-    }
 
-    if (CHANNEL_CONFIG.normalChannelId) {
-        for (const item of batchList) {
-            const formatter = getModuleByType(item.type)?.formatter;
-            if (!formatter) continue;
+        if (CHANNEL_CONFIG.normalChannelId) {
             try {
-                activeCache.applyItem(item);
-                const activeWarnings = activeCache.getActiveByPref(item.prefName);
                 const embed = formatter.toEmbed(item, { highOnly: false, activeWarnings });
                 if (embed) {
                     await discordService.sendEmbeds(CHANNEL_CONFIG.normalChannelId, [embed]);
