@@ -3,6 +3,7 @@
 import fetch from 'node-fetch';
 import { XMLParser } from 'fast-xml-parser';
 import { VpwwHandler } from './vpwwHandler.js';
+import { normalizeVpwwXmlText } from '../../utils/xmlTextNormalizer.js';
 
 export class VpwwInitializer {
     constructor(feedUrls, activeCache, processedCache) {
@@ -34,7 +35,8 @@ export class VpwwInitializer {
                 const response = await fetch(xmlUrl);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
-                const parsedDetail = this.xmlParser.parse(await response.text());
+                const xmlText = normalizeVpwwXmlText(await response.text());
+                const parsedDetail = this.xmlParser.parse(xmlText);
                 const item = VpwwHandler.handle(entry, parsedDetail);
                 if (item) {
                     this.activeCache.applyItem(item);

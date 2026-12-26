@@ -14,6 +14,7 @@ import { resolveModuleByUrl, getModuleByType } from './registry.js';
 import { VpwwInitializer } from './modules/vpww/vpwwInitializer.js';
 import { DiscordService } from './services/discordService.js';
 import { exportBatchDebugLog } from './utils/debugExporter.js';
+import { normalizeVpwwXmlText } from './utils/xmlTextNormalizer.js';
 
 import { GuildConfigStore } from './config/guildConfigStore.js';
 import { CommandService } from './services/commandService.js';
@@ -137,7 +138,8 @@ async function checkJMAFeeds() {
                     const detailRes = await fetch(xmlUrl);
                     if (!detailRes.ok) continue;
                 
-                    const parsedDetail = xmlParser.parse(await detailRes.text());
+                    const xmlText = normalizeVpwwXmlText(await detailRes.text());
+                    const parsedDetail = xmlParser.parse(xmlText);
                     const { type, handler } = matched;
                     const result = handler.handle(entry, parsedDetail);
                     if (!result) continue;
