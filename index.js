@@ -73,6 +73,8 @@ async function sendInitialActiveWarningStatus({ includeAllChannel = true } = {})
     if (!formatter) return;
 
     for (const route of routes) {
+        if (!includeAllChannel && route.channelId === CHANNEL_CONFIG.allChannelId) continue;
+
         const prefNames = Array.isArray(route.prefs) && route.prefs.length > 0
             ? route.prefs
             : getActivePrefNames();
