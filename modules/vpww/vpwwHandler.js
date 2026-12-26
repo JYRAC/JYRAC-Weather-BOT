@@ -42,8 +42,23 @@ export class VpwwHandler {
         const headline = head?.Headline?.Text || '詳細情報なし';
 
         const warningBlocks = Array.isArray(body?.Warning) ? body.Warning : (body?.Warning ? [body.Warning] : []);
-        const targetBlock = warningBlocks.find(w => w?.['@_type'] === '気象警報・注意報（市町村等）');
-        const items = targetBlock?.Item ? (Array.isArray(targetBlock.Item) ? targetBlock.Item : [targetBlock.Item]) : [];
+        const targetBlocks = warningBlocks.filter(w => w?.['@_type'] === '気象警報・注意報（市町村等）');
+        const items = targetBlocks.flatMap(block =>
+            block?.Item ? (Array.isArray(block.Item) ? block.Item : [block.Item]) : []
+        );
+
+        const reportKinds = new Map();
+        for (const item of items) {
+            const kinds = item?.Kind ? (Array.isArray(item.Kind) ? item.Kind : [item.Kind]) : [];
+            for (const kind of kinds) {
+                if (kind?.Name) {
+                    reportKinds.set(kind.Name, Number(kind?.Code ?? 0));
+                }
+                if (kind?.LastKind?.Name) {
+                    reportKinds.set(kind.LastKind.Name, Number(kind?.LastKind?.Code ?? 0));
+                }
+            }
+        }
 
         const warningItems = [];
         let hasHighEmergency = false;
@@ -61,18 +76,36 @@ export class VpwwHandler {
 
                 if (!areaName) continue;
 
+                // ★ 「発表警報・注意報はなし」の場合、この電文で扱っている種別のみを解除対象にする
                 if (status === '発表警報・注意報はなし') {
-                    warningItems.push({
-                        areaName,
-                        areaCode,
-                        prefName,
-                        warningName: null,
-                        code: 0,
-                        status: '解除',
-                        statusLabel: '解除',
-                        lastKindName: null,
-                        isHigh: false
-                    });
+                    if (reportKinds.size > 0) {
+                        for (const [rName, rCode] of reportKinds.entries()) {
+                            warningItems.push({
+                                areaName,
+                                areaCode,
+                                prefName,
+                                warningName: rName,
+                                code: rCode,
+                                status: '解除',
+                                statusLabel: '解除',
+                                lastKindName: null,
+                                isHigh: false
+                            });
+                        }
+                    } else {
+                        // 万が一、全種別解除（旧形式等）でreportKindsが空の場合のフォールバック
+                        warningItems.push({
+                            areaName,
+                            areaCode,
+                            prefName,
+                            warningName: null,
+                            code: 0,
+                            status: '解除',
+                            statusLabel: '解除',
+                            lastKindName: null,
+                            isHigh: false
+                        });
+                    }
                     continue;
                 }
 

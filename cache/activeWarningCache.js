@@ -3,6 +3,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// R06仕様書 別表3・2-8-2-1-1-1 [解説]3 に基づく同一現象グループ
+// 同一グループ内の警報・注意報は1つの市町村に同時に1つしか発令されない
+const PHENOMENON_GROUPS = [ // 大雨（特別・危険・警報・注意報）, // 土砂災害（特別・危険・警報・注意報）, // 高潮（特別・危険・警報・注意報）, // 暴風雪・風雪（特別・予約・警報・注意報）, // 暴風・強風（特別・予約・警報・注意報）, // 大雪（特別・予約・警報・注意報）
+    [37, 47, 7, 16]  // 波浪（特別・予約・警報・注意報）
+];
+
+const CODE_TO_GROUP = new Map();
+for (const group of PHENOMENON_GROUPS) {
+    for (const code of group) {
+        CODE_TO_GROUP.set(code, group);
+    }
+}
+
 export class ActiveWarningCache {
     constructor(filePath = './cache/active_warnings.json') {
         this.filePath = filePath;
@@ -110,6 +123,16 @@ export class ActiveWarningCache {
             const existing = map.get(kindKey);
             if (existing && ActiveWarningCache.isOlder(reportDateTime, existing.reportDateTime)) {
                 continue;
+            }
+
+            // 同一現象グループ（例: 波浪特別警報・波浪警報・波浪注意報）の他階級が残っていれば削除する
+            const sameGroup = CODE_TO_GROUP.get(codeNum);
+            if (sameGroup) {
+                for (const groupCode of sameGroup) {
+                    if (groupCode !== codeNum) {
+                        map.delete(`code:${groupCode}`);
+                    }
+                }
             }
 
             map.set(kindKey, {
