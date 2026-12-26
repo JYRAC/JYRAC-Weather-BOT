@@ -276,7 +276,9 @@ export class VpwwFormatter {
             description = `${description}\n※文字数・項目数上限のため一部地域や種別を省略しています。`;
         }
 
-        const titleText = highOnly ? `${item.title}（重要抜粋）` : item.title;
+        const titleText = highOnly
+            ? `${item.prefName}警報・注意報（重要抜粋）`
+            : `${item.prefName}警報・注意報`;
         const timeSuffix = BaseFormatter.formatDateSuffix(item.reportDateTime);
         const activeCodes = activeSource.map(w => w.code);
         const warningNames = [...targetWarnings.map(w => w.warningName), ...activeSource.map(w => w.warningName)];

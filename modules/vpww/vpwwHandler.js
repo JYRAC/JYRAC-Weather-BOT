@@ -37,7 +37,7 @@ export class VpwwHandler {
             prefName = prefMatch ? prefMatch[1] : '対象地域';
         }
 
-        const title = head?.Title || entry.title || `${prefName}気象警報・注意報`;
+        const title = `${prefName}警報・注意報`;
         const reportDateTime = head?.ReportDateTime || entry.updated || '';
         const headline = head?.Headline?.Text || '詳細情報なし';
 
