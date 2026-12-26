@@ -47,6 +47,15 @@ export const notifyListCommand = new SlashCommandBuilder()
     .setDescription('このサーバーの通知設定一覧を表示します')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild);
 
+export const resetCacheCommand = new SlashCommandBuilder()
+    .setName('reset')
+    .setDescription('キャッシュをリセットします')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand(sub => sub
+        .setName('cache')
+        .setDescription('警報キャッシュと処理済みIDをクリアし、VPWWから再構築します')
+    );
+
 export const notifyClearCommand = new SlashCommandBuilder()
     .setName('notify-clear')
     .setDescription('指定チャンネルの通知設定を削除します')

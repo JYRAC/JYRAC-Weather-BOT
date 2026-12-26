@@ -5,6 +5,7 @@ import { MessageFlags } from 'discord.js';
 import {
     REGIONS,
     setChannelCommand,
+    resetCacheCommand,
     notifyListCommand,
     notifyClearCommand,
     buildConfigPanel,
@@ -15,14 +16,16 @@ import {
 const DRAFT_TTL_MS = 15 * 60 * 1000;
 
 export class CommandService {
-    constructor(guildConfigStore) {
+    constructor(guildConfigStore, resetCacheCallback = null) {
         this.store = guildConfigStore;
+        this.resetCacheCallback = resetCacheCallback;
         this.drafts = new Map();
     }
 
     getCommandDefinitions() {
         return [
             setChannelCommand.toJSON(),
+            resetCacheCommand.toJSON(),
             notifyListCommand.toJSON(),
             notifyClearCommand.toJSON()
         ];
@@ -96,6 +99,26 @@ export class CommandService {
                 ...buildConfigPanel(draftId, draft),
                 flags: MessageFlags.Ephemeral
             });
+        }
+
+        if (commandName === 'reset') {
+            const target = interaction.options.getSubcommand(false);
+            if (target !== 'cache') {
+                return interaction.reply({ content: 'リセット対象を指定してください。', flags: MessageFlags.Ephemeral });
+            }
+
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            if (!this.resetCacheCallback) {
+                return interaction.editReply({ content: 'キャッシュリセット処理が設定されていません。' });
+            }
+
+            try {
+                await this.resetCacheCallback();
+                return interaction.editReply({ content: '警報キャッシュと処理済みIDをリセットし、VPWWから再構築しました。' });
+            } catch (err) {
+                console.error('[ResetCache] error:', err);
+                return interaction.editReply({ content: 'キャッシュのリセット中にエラーが発生しました。' });
+            }
         }
 
         if (commandName === 'notify-list') {

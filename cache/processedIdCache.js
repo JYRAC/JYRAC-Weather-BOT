@@ -27,6 +27,10 @@ export class ProcessedIdCache {
         return this.ids.has(id);
     }
 
+    clear() {
+        this.ids.clear();
+    }
+
     add(id) {
         this.ids.add(id);
         if (this.ids.size > this.maxKeep * 2) {

@@ -37,8 +37,18 @@ const activeCache = new ActiveWarningCache('./cache/active_warnings.json');
 let discordService = null;
 
 const guildConfigStore = new GuildConfigStore('./config/guild_configs.json');
-const commandService = new CommandService(guildConfigStore);
 const vpwwInitializer = new VpwwInitializer(FEED_URLS, activeCache, cache);
+
+async function resetCaches() {
+    cache.clear();
+    cache.save();
+    activeCache.clear();
+    activeCache.save();
+    await vpwwInitializer.initialize();
+    await sendInitialActiveWarningStatus();
+}
+
+const commandService = new CommandService(guildConfigStore, resetCaches);
 
 async function initializeActiveWarningCache() {
     await vpwwInitializer.initialize();
