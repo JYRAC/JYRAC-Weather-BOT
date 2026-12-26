@@ -47,19 +47,6 @@ export class VpwwHandler {
             block?.Item ? (Array.isArray(block.Item) ? block.Item : [block.Item]) : []
         );
 
-        const reportKinds = new Map();
-        for (const item of items) {
-            const kinds = item?.Kind ? (Array.isArray(item.Kind) ? item.Kind : [item.Kind]) : [];
-            for (const kind of kinds) {
-                if (kind?.Name) {
-                    reportKinds.set(kind.Name, Number(kind?.Code ?? 0));
-                }
-                if (kind?.LastKind?.Name) {
-                    reportKinds.set(kind.LastKind.Name, Number(kind?.LastKind?.Code ?? 0));
-                }
-            }
-        }
-
         const warningItems = [];
         let hasHighEmergency = false;
 
@@ -78,34 +65,19 @@ export class VpwwHandler {
 
                 // ★ 「発表警報・注意報はなし」の場合、この電文で扱っている種別のみを解除対象にする
                 if (status === '発表警報・注意報はなし') {
-                    if (reportKinds.size > 0) {
-                        for (const [rName, rCode] of reportKinds.entries()) {
-                            warningItems.push({
-                                areaName,
-                                areaCode,
-                                prefName,
-                                warningName: rName,
-                                code: rCode,
-                                status: '解除',
-                                statusLabel: '解除',
-                                lastKindName: null,
-                                isHigh: false
-                            });
-                        }
-                    } else {
-                        // 万が一、全種別解除（旧形式等）でreportKindsが空の場合のフォールバック
-                        warningItems.push({
-                            areaName,
-                            areaCode,
-                            prefName,
-                            warningName: null,
-                            code: 0,
-                            status: '解除',
-                            statusLabel: '解除',
-                            lastKindName: null,
-                            isHigh: false
-                        });
-                    }
+                    const resolvedName = kind?.LastKind?.Name || warningName || null;
+                    const resolvedCode = Number(kind?.LastKind?.Code ?? code);
+                    warningItems.push({
+                        areaName,
+                        areaCode,
+                        prefName,
+                        warningName: resolvedName,
+                        code: resolvedName ? resolvedCode : 0,
+                        status: '解除',
+                        statusLabel: '解除',
+                        lastKindName: null,
+                        isHigh: false
+                    });
                     continue;
                 }
 

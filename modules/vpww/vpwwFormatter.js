@@ -197,38 +197,40 @@ export class VpwwFormatter {
 
         const resolvedItems = byStatus('解除');
         if (resolvedItems.length > 0) {
-            const partialByWarning = new Map();
-            const fullyResolvedAreas = [];
-
+            const resolvedByArea = new Map();
             for (const w of resolvedItems) {
                 const areaKey = w.areaCode || w.areaName;
-                const remaining = activeWarnings.filter(active =>
-                    (active.areaCode || active.areaName) === areaKey
-                );
+                const items = resolvedByArea.get(areaKey) || [];
+                items.push(w);
+                resolvedByArea.set(areaKey, items);
+            }
 
-                if (remaining.length > 0) {
-                    if (w.warningName) {
-                        const areas = partialByWarning.get(w.warningName) || [];
-                        if (!areas.includes(w.areaName)) areas.push(w.areaName);
-                        partialByWarning.set(w.warningName, areas);
-                    }
-                } else if (w.areaName && !fullyResolvedAreas.includes(w.areaName)) {
-                    fullyResolvedAreas.push(w.areaName);
+            const areasByKind = new Map();
+            for (const [areaKey, items] of resolvedByArea) {
+                const warningNames = [...new Set(items.map(w => w.warningName).filter(Boolean))];
+                const hasWarning = warningNames.some(name => name.includes('警報'));
+                const hasAdvisory = warningNames.some(name => name.includes('注意報'));
+                const kinds = hasWarning && hasAdvisory
+                    ? ['警報', '注意報']
+                    : warningNames.length > 0
+                        ? warningNames
+                        : [null];
+                const areaName = items.find(w => w.areaName)?.areaName;
+
+                for (const kind of kinds) {
+                    const areas = areasByKind.get(kind) || new Map();
+                    if (areaName) areas.set(areaKey, areaName);
+                    areasByKind.set(kind, areas);
                 }
             }
 
-            for (const [warningName, areas] of partialByWarning.entries()) {
+            for (const [warningName, areaMap] of areasByKind.entries()) {
+                const fieldName = warningName
+                    ? `[解除]${warningName === '警報' || warningName === '注意報' ? '' : ' '}${warningName}`
+                    : '[解除]';
                 addFieldSafely({
-                    name: BaseFormatter.truncateText(`[解除] ${warningName}`, 256),
-                    value: this.formatAreaListWithOverflow(areas, MAX_FIELD_VALUE_LENGTH),
-                    inline: false
-                });
-            }
-
-            if (fullyResolvedAreas.length > 0) {
-                addFieldSafely({
-                    name: '[解除]',
-                    value: this.formatAreaListWithOverflow(fullyResolvedAreas, MAX_FIELD_VALUE_LENGTH),
+                    name: BaseFormatter.truncateText(fieldName, 256),
+                    value: this.formatAreaListWithOverflow([...areaMap.values()], MAX_FIELD_VALUE_LENGTH),
                     inline: false
                 });
             }
