@@ -204,7 +204,7 @@ async function checkJMAFeeds() {
                     if (!shouldSendAll) continue;
                 }
             
-                const embed = formatter.toEmbed(targetItem, { highOnly, activeWarnings });
+                const embed = formatter.toEmbed(targetItem, { highOnly, activeWarnings, previousActiveWarnings: prevActiveWarnings });
                 if (embed) {
                     await discordService.sendEmbeds(route.channelId, [embed]);
                 }
@@ -216,7 +216,7 @@ async function checkJMAFeeds() {
                     ? formatter.shouldNotifyAll(item)
                     : item.maxRank === 'HIGH';
                 if (shouldSendAll) {
-                    const embed = formatter.toEmbed(item, { highOnly: true, activeWarnings });
+                    const embed = formatter.toEmbed(item, { highOnly: true, activeWarnings, previousActiveWarnings: prevActiveWarnings });
                     if (embed) {
                         await discordService.sendEmbeds(CHANNEL_CONFIG.allChannelId, [embed]);
                     }
@@ -228,7 +228,7 @@ async function checkJMAFeeds() {
             );
             if (CHANNEL_CONFIG.normalChannelId && !normalChannelHasRoute) {
                 try {
-                    const embed = formatter.toEmbed(item, { highOnly: false, activeWarnings });
+                    const embed = formatter.toEmbed(item, { highOnly: false, activeWarnings, previousActiveWarnings: prevActiveWarnings });
                     if (embed) {
                         await discordService.sendEmbeds(CHANNEL_CONFIG.normalChannelId, [embed]);
                     }

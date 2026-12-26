@@ -114,7 +114,7 @@ export class VpwwFormatter {
             }));
     }
 
-    static toEmbed(item, { highOnly = false, activeOnly = false, activeWarnings = [] } = {}) {
+    static toEmbed(item, { highOnly = false, activeOnly = false, activeWarnings = [], previousActiveWarnings = [] } = {}) {
         if (activeOnly) {
             const activeSource = (activeWarnings || []).filter(w =>
                 w.status !== '解除' && w.statusLabel !== '解除'
@@ -207,14 +207,16 @@ export class VpwwFormatter {
 
             const areasByKind = new Map();
             for (const [areaKey, items] of resolvedByArea) {
-                const warningNames = [...new Set(items.map(w => w.warningName).filter(Boolean))];
-                const hasWarning = warningNames.some(name => name.includes('警報'));
-                const hasAdvisory = warningNames.some(name => name.includes('注意報'));
-                const kinds = hasWarning && hasAdvisory
-                    ? ['警報', '注意報']
-                    : warningNames.length > 0
-                        ? warningNames
-                        : [null];
+                const namedItems = items.filter(w => w.warningName);
+                let warningNames = [...new Set(namedItems.map(w => w.warningName))];
+                if (warningNames.length === 0) {
+                    const areaNames = new Set(items.map(w => w.areaName).filter(Boolean));
+                    warningNames = [...new Set(previousActiveWarnings
+                        .filter(w => (w.areaCode || w.areaName) === areaKey || areaNames.has(w.areaName))
+                        .map(w => w.warningName)
+                        .filter(Boolean))];
+                }
+                const kinds = warningNames.length > 0 ? warningNames : [null];
                 const areaName = items.find(w => w.areaName)?.areaName;
 
                 for (const kind of kinds) {
@@ -226,7 +228,7 @@ export class VpwwFormatter {
 
             for (const [warningName, areaMap] of areasByKind.entries()) {
                 const fieldName = warningName
-                    ? `[解除]${warningName === '警報' || warningName === '注意報' ? '' : ' '}${warningName}`
+                    ? `[解除] ${warningName}`
                     : '[解除]';
                 addFieldSafely({
                     name: BaseFormatter.truncateText(fieldName, 256),
