@@ -45,7 +45,7 @@ async function resetCaches() {
     activeCache.clear();
     activeCache.save();
     await vpwwInitializer.initialize();
-    await sendInitialActiveWarningStatus();
+    await sendInitialActiveWarningStatus({ includeAllChannel: false });
 }
 
 const commandService = new CommandService(guildConfigStore, resetCaches);
@@ -65,7 +65,7 @@ function getActivePrefNames() {
     return [...prefNames];
 }
 
-async function sendInitialActiveWarningStatus() {
+async function sendInitialActiveWarningStatus({ includeAllChannel = true } = {}) {
     if (!discordService) return;
 
     const routes = guildConfigStore.getAllRoutes().filter(r => (r.type || 'VPWW') === 'VPWW');
@@ -110,7 +110,7 @@ async function sendInitialActiveWarningStatus() {
         }
     }
 
-    if (CHANNEL_CONFIG.allChannelId) {
+    if (includeAllChannel && CHANNEL_CONFIG.allChannelId) {
         for (const prefName of getActivePrefNames()) {
             const activeWarnings = activeCache.getActiveByPref(prefName);
             if (activeWarnings.length === 0) continue;
@@ -255,8 +255,8 @@ client.on('interactionCreate', async (interaction) => {
 client.once('clientReady', async (readyClient) => {
     console.log(`=== Logged in as ${readyClient.user.tag} ===`);
     discordService = new DiscordService(readyClient, 5);
-    await initializeActiveWarningCache();
     await commandService.registerAllGuildCommands(readyClient);
+    await initializeActiveWarningCache();
     cron.schedule('* * * * *', checkJMAFeeds);
     console.log('JMA Feed Monitor Cron Started.');
 });

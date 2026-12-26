@@ -54,6 +54,8 @@ export class CommandService {
     async handleInteraction(interaction) {
         this.cleanupDrafts();
 
+        if (interaction.replied || interaction.deferred) return;
+
         if (interaction.isChatInputCommand()) {
             return this.handleSlashCommand(interaction);
         }
@@ -107,7 +109,13 @@ export class CommandService {
                 return interaction.reply({ content: 'リセット対象を指定してください。', flags: MessageFlags.Ephemeral });
             }
 
-            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            try {
+                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            } catch (err) {
+                if (err?.code === 40060) return;
+                throw err;
+            }
+
             if (!this.resetCacheCallback) {
                 return interaction.editReply({ content: 'キャッシュリセット処理が設定されていません。' });
             }
