@@ -18,10 +18,11 @@ export const setChannelCommand = new SlashCommandBuilder()
     )
     .addStringOption(opt =>
         opt.setName('mode')
-            .setDescription('送信モード（normal: 全般 / all: 重要抜粋）')
+            .setDescription('送信モード（normal: 全般 / all: 重要抜粋 / details: 詳細情報）')
             .addChoices(
                 { name: 'normal（全般）', value: 'normal' },
-                { name: 'all（重要抜粋）', value: 'all' }
+                { name: 'all（重要抜粋）', value: 'all' },
+                { name: 'details（詳細情報）', value: 'details' }
             )
             .setRequired(false)
     );

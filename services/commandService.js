@@ -78,9 +78,11 @@ export class CommandService {
             const mode = interaction.options.getString('mode') || 'normal';
             const channelRoutes = this.store.getGuildRoutes(guildId)
                 .filter(route => route.channelId === channel.id);
-            const existing = channelRoutes.find(route => route.type === 'WARNING')
-                || channelRoutes.find(route => ['VPWW', 'VXKO'].includes(route.type || 'VPWW'))
-                || channelRoutes[0];
+            const existing = mode === 'details'
+                ? channelRoutes.find(route => route.type === 'COMMENTARY')
+                : channelRoutes.find(route => route.type === 'WARNING')
+                    || channelRoutes.find(route => ['VPWW', 'VXKO'].includes(route.type || 'VPWW'))
+                    || channelRoutes.find(route => route.type !== 'COMMENTARY');
             const existingType = existing?.type || 'VPWW';
 
             const draftId = crypto.randomBytes(6).toString('hex');
@@ -95,7 +97,7 @@ export class CommandService {
                 channelId: channel.id,
                 type: existing
                     ? (['VPWW', 'VXKO', 'WARNING'].includes(existingType) ? 'WARNING' : existingType)
-                    : 'WARNING',
+                    : (mode === 'details' ? 'COMMENTARY' : 'WARNING'),
                 mode,
                 regionKey: matchedRegion,
                 prefs,

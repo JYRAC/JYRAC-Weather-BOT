@@ -32,4 +32,5 @@ export class DiscordService {
             console.error(`[Discord Send Error] Channel ID (${channelId}):`, err.message);
         }
     }
+
 }

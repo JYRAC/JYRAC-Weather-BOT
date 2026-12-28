@@ -63,14 +63,28 @@ export class NotificationRouter {
 
                 await this.notifyGuildRoutes(item, itemRoutes, formatter, activeWarnings, previousActiveWarnings);
                 await this.notifyFallbackChannels(item, itemRoutes, formatter, activeWarnings, previousActiveWarnings);
+                await this.notifyDetailsChannel(item, formatter, itemRoutes);
             }
         } finally {
             this.vxkoLevelCache?.save();
         }
     }
 
+    async notifyDetailsChannel(item, formatter, routes) {
+        const hasDetailsRoute = routes.some(route => route.mode === 'details');
+        if (item.type !== 'COMMENTARY' || hasDetailsRoute || !this.channelConfig.detailsChannelId) return;
+        const embed = formatter.toEmbed(item);
+        if (embed) {
+            await this.discordService.sendEmbeds(this.channelConfig.detailsChannelId, [embed]);
+        }
+    }
+
     async notifyGuildRoutes(item, routes, formatter, activeWarnings, previousActiveWarnings) {
         for (const route of routes) {
+            if ((item.type === 'COMMENTARY') !== (route.mode === 'details')) continue;
+
+            if (item.type === 'COMMENTARY' && route.mode === 'all') continue;
+
             const itemPrefs = item.prefs?.length ? item.prefs : [item.prefName];
             if (Array.isArray(route.prefs) && route.prefs.length > 0
                 && !route.prefs.some(pref => itemPrefs.includes(pref))) {
@@ -90,6 +104,8 @@ export class NotificationRouter {
     }
 
     async notifyFallbackChannels(item, routes, formatter, activeWarnings, previousActiveWarnings) {
+        if (item.type === 'COMMENTARY') return;
+
         if (this.channelConfig.allChannelId
             && this.shouldNotifyMode(item, 'all')
             && this.shouldNotifyAll(formatter, item)) {
@@ -111,6 +127,15 @@ export class NotificationRouter {
     filterItemByAreas(item, areas) {
         if (!Array.isArray(areas) || areas.length === 0) return item;
         const areaSet = new Set(areas);
+        if (item.type === 'COMMENTARY') {
+            const matchedAreas = (item.areas || []).filter(area => areaSet.has(area.name));
+            if (item.areas?.length > 0 && matchedAreas.length === 0) return null;
+            if (matchedAreas.length === 0) return item;
+            const infoTags = (item.infoTags || [])
+                .map(tag => ({ ...tag, areas: tag.areas.filter(area => areaSet.has(area.name)) }))
+                .filter(tag => tag.areas.length > 0);
+            return { ...item, areas: matchedAreas, infoTags };
+        }
         if (item.type === 'VPWW') {
             const warningItems = (item.warningItems || []).filter(w => areaSet.has(w.areaName));
             if (warningItems.length === 0) return null;

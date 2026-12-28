@@ -112,6 +112,7 @@ export class ProcessedIdCache {
 
     clear() {
         this.idsByCode.clear();
+        this.order.clear();
     }
 
     add(id, code = ProcessedIdCache.getProductCode(id)) {

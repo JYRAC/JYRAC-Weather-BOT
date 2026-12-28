@@ -73,7 +73,7 @@ export class GuildConfigStore {
         const normalized = {
             channelId: String(route.channelId),
             type,
-            mode: route.mode === 'all' ? 'all' : 'normal',
+            mode: ['all', 'details'].includes(route.mode) ? route.mode : 'normal',
             prefs: Array.isArray(route.prefs) ? [...new Set(route.prefs.filter(Boolean))] : [],
             areas: Array.isArray(route.areas) ? [...new Set(route.areas.filter(Boolean))] : [],
             updatedAt: new Date().toISOString()

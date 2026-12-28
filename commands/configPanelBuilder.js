@@ -14,10 +14,15 @@ export function buildConfigPanel(draftId, draft) {
         ? (draft.areas.length > 0 ? draft.areas.join('、') : '県全域（指定なし）')
         : '単一県選択時のみ指定可';
 
-    const typeSelect = new StringSelectMenuBuilder()
-        .setCustomId(`cfg:type:${draftId}`)
-        .setPlaceholder('1. 情報種別を選択')
-        .addOptions(
+    const typeOptions = draft.mode === 'details'
+        ? [
+            {
+                label: '気象解説情報（VPZJ/VPCJ/VPFJ51、VPZI/VPCI50）',
+                value: 'COMMENTARY',
+                default: draft.type === 'COMMENTARY'
+            }
+        ]
+        : [
             {
                 label: '警報系（気象警報・河川洪水予報）',
                 value: 'WARNING',
@@ -25,7 +30,20 @@ export function buildConfigPanel(draftId, draft) {
             },
             { label: 'VPBS50（府県気象防災速報）', value: 'VPBS50', default: draft.type === 'VPBS50' },
             { label: 'VPHW51（竜巻注意情報）', value: 'VPHW51', default: draft.type === 'VPHW51' }
-        );
+        ];
+
+    if (draft.mode !== 'details') {
+        typeOptions.push({
+            label: '気象解説情報（VPZJ/VPCJ/VPFJ51、VPZI/VPCI50）',
+            value: 'COMMENTARY',
+            default: draft.type === 'COMMENTARY'
+        });
+    }
+
+    const typeSelect = new StringSelectMenuBuilder()
+        .setCustomId(`cfg:type:${draftId}`)
+        .setPlaceholder('1. 情報種別を選択')
+        .addOptions(...typeOptions);
 
     const regionSelect = new StringSelectMenuBuilder()
         .setCustomId(`cfg:region:${draftId}`)

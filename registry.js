@@ -8,6 +8,8 @@ import { Vphw51Handler } from './modules/vphw51/vphw51Handler.js';
 import { Vphw51Formatter } from './modules/vphw51/vphw51Formatter.js';
 import { VxkoHandler } from './modules/vxko/vxkoHandler.js';
 import { VxkoFormatter } from './modules/vxko/vxkoFormatter.js';
+import { CommentaryHandler } from './modules/commentary/commentaryHandler.js';
+import { CommentaryFormatter } from './modules/commentary/commentaryFormatter.js';
 
 const TYPE_MODULES = {
     VPWW: {
@@ -29,6 +31,17 @@ const TYPE_MODULES = {
         codes: Array.from({ length: 40 }, (_, index) => `VXKO${index + 50}`),
         handler: VxkoHandler,
         formatter: VxkoFormatter
+    },
+    COMMENTARY: {
+        codes: [
+            'VPZJ51',
+            'VPCJ51',
+            'VPFJ51',
+            'VPZI50',
+            'VPCI50'
+        ],
+        handler: CommentaryHandler,
+        formatter: CommentaryFormatter
     }
 };
 

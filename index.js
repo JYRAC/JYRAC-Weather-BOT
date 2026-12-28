@@ -22,7 +22,8 @@ import { CommandService } from './services/commandService.js';
 const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
 const CHANNEL_CONFIG = {
     normalChannelId: process.env.NORMAL_CHANNEL_ID,
-    allChannelId: process.env.ALL_CHANNEL_ID
+    allChannelId: process.env.ALL_CHANNEL_ID,
+    detailsChannelId: process.env.DETAILS_CHANNEL_ID
 };
 
 const FEED_URLS = [
