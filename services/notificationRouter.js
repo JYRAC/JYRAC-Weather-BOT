@@ -12,17 +12,62 @@ export class NotificationRouter {
         vxkoLevelCache = null,
         guildConfigStore,
         channelConfig,
-        discordService
+        discordService,
+        managementStore = null
     }) {
         this.activeCache = activeCache;
         this.vxkoLevelCache = vxkoLevelCache;
         this.guildConfigStore = guildConfigStore;
         this.channelConfig = channelConfig;
         this.discordService = discordService;
+        this.managementStore = managementStore;
     }
 
     setDiscordService(discordService) {
         this.discordService = discordService;
+    }
+
+    async sendEmbeds(channelId, embeds, item, destination) {
+        const attemptedAt = new Date().toISOString();
+        let result;
+        if (this.managementStore?.isEmergencyStopEnabled()) {
+            result = {
+                status: 'STOPPED',
+                messagesSent: 0,
+                messageCount: Math.ceil(embeds.length / 5),
+                error: '緊急停止中のため送信していません。'
+            };
+        } else {
+            try {
+                result = await this.discordService.sendEmbeds(channelId, embeds);
+                if (!result) {
+                    result = { status: 'SENT', messagesSent: 0, messageCount: 0, error: '' };
+                }
+            } catch (error) {
+                result = {
+                    status: 'FAILED',
+                    messagesSent: 0,
+                    messageCount: Math.ceil(embeds.length / 5),
+                    error: String(error.message || 'Discordへの送信に失敗しました。').slice(0, 500)
+                };
+            }
+        }
+
+        try {
+            this.managementStore?.recordDelivery({
+                sourceId: item?.url || '',
+                type: item?.type || 'UNKNOWN',
+                title: item?.title || item?.headline || 'タイトルなし',
+                channelId,
+                destination,
+                attemptedAt,
+                ...result
+            });
+        } catch (error) {
+            console.error('[Management] Failed to record Discord delivery:', error.message);
+        }
+
+        return result;
     }
 
     async route(batchList) {
@@ -76,7 +121,7 @@ export class NotificationRouter {
         if (!DETAILS_ROUTE_TYPES.has(item.type) || hasDetailsRoute || !this.channelConfig.detailsChannelId) return;
         const embed = formatter.toEmbed(item);
         if (embed) {
-            await this.discordService.sendEmbeds(this.channelConfig.detailsChannelId, [embed]);
+            await this.sendEmbeds(this.channelConfig.detailsChannelId, [embed], item, '詳細通知');
         }
     }
 
@@ -100,7 +145,7 @@ export class NotificationRouter {
             if (highOnly && !this.shouldNotifyAll(formatter, targetItem)) continue;
 
             const embed = formatter.toEmbed(targetItem, { highOnly, activeWarnings, previousActiveWarnings });
-            if (embed) await this.discordService.sendEmbeds(route.channelId, [embed]);
+            if (embed) await this.sendEmbeds(route.channelId, [embed], targetItem, `サーバー設定 (${route.mode || 'normal'})`);
         }
     }
 
@@ -111,7 +156,7 @@ export class NotificationRouter {
             && this.shouldNotifyMode(item, 'all')
             && this.shouldNotifyAll(formatter, item)) {
             const embed = formatter.toEmbed(item, { highOnly: true, activeWarnings, previousActiveWarnings });
-            if (embed) await this.discordService.sendEmbeds(this.channelConfig.allChannelId, [embed]);
+            if (embed) await this.sendEmbeds(this.channelConfig.allChannelId, [embed], item, '全体重要通知');
         }
 
         const normalChannelHasRoute = routes.some(
@@ -121,7 +166,7 @@ export class NotificationRouter {
         if (this.channelConfig.normalChannelId && !normalChannelHasRoute
             && this.shouldNotifyMode(item, 'normal')) {
             const embed = formatter.toEmbed(item, { highOnly: false, activeWarnings, previousActiveWarnings });
-            if (embed) await this.discordService.sendEmbeds(this.channelConfig.normalChannelId, [embed]);
+            if (embed) await this.sendEmbeds(this.channelConfig.normalChannelId, [embed], item, '通常通知');
         }
     }
 

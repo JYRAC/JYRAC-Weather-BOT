@@ -1,6 +1,29 @@
 'use strict';
 
 const HIGH_RANK_KEYWORDS = ['危険警報', '特別警報', 'レベル４', 'レベル4', 'レベル５', 'レベル5'];
+const REGION_INFORMATION_TYPES = [
+    '気象警報・注意報（府県予報区等）',
+    '気象警報・注意報（一次細分区域等）'
+];
+
+function asArray(value) {
+    if (!value) return [];
+    return Array.isArray(value) ? value : [value];
+}
+
+function extractRegions(headline) {
+    const information = asArray(headline?.Information);
+    for (const type of REGION_INFORMATION_TYPES) {
+        const regions = information
+            .filter(info => info?.['@_type'] === type)
+            .flatMap(info => asArray(info.Item))
+            .flatMap(item => asArray(item?.Areas?.Area))
+            .map(area => String(area?.Name || '').trim())
+            .filter(Boolean);
+        if (regions.length > 0) return [...new Set(regions)];
+    }
+    return [];
+}
 
 export class VpwwHandler {
     static isHighWarningName(warningName = '') {
@@ -40,7 +63,9 @@ export class VpwwHandler {
 
         const title = `${prefName}警報・注意報`;
         const reportDateTime = head?.ReportDateTime || entry.updated || '';
-        const headline = head?.Headline?.Text || '詳細情報なし';
+        const headlineData = head?.Headline || {};
+        const headline = headlineData.Text || '詳細情報なし';
+        const regions = extractRegions(headlineData);
 
         const warningBlocks = Array.isArray(body?.Warning) ? body.Warning : (body?.Warning ? [body.Warning] : []);
         const targetBlocks = warningBlocks.filter(w => w?.['@_type'] === '気象警報・注意報（市町村等）');
@@ -109,6 +134,7 @@ export class VpwwHandler {
             type: 'VPWW',
             title,
             prefName,
+            regions,
             reportDateTime,
             headline,
             headlines: [headline],
@@ -135,6 +161,10 @@ export class VpwwHandler {
             map.set(`${w.areaCode || w.areaName}::${w.warningName || ''}::${w.sourceCode || ''}`, w);
         }
         existing.warningItems = [...map.values()];
+        existing.regions = [...new Set([
+            ...(existing.regions || []),
+            ...(incoming.regions || [])
+        ])];
 
         if (incoming.maxRank === 'HIGH') existing.maxRank = 'HIGH';
         if (incoming.reportDateTime) existing.reportDateTime = incoming.reportDateTime;

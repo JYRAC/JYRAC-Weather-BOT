@@ -1,7 +1,5 @@
 'use strict';
 
-import http from 'node:http'; //Mr. Kombu need this code to set up a simple HTTP server for health checks or keep-alive purposes.
-
 import 'dotenv/config';
 import { Client, GatewayIntentBits } from 'discord.js';
 
@@ -20,6 +18,8 @@ import { GuildConfigStore } from './config/guildConfigStore.js';
 import { CommandService } from './services/commandService.js';
 import { WeatherTimelineService } from './services/weatherTimelineService.js';
 import { WeatherLatestService } from './services/weatherLatestService.js';
+import { ManagementStore } from './services/managementStore.js';
+import { createManagementServer } from './services/managementServer.js';
 
 const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
 const CHANNEL_CONFIG = {
@@ -39,21 +39,24 @@ const cache = new ProcessedIdCache('./cache/processed_ids.json', 5000);
 const activeCache = new ActiveWarningCache('./cache/active_warnings.json');
 const vxkoLevelCache = new VxkoLevelCache('./cache/vxko_levels.json');
 const guildConfigStore = new GuildConfigStore('./config/guild_configs.json');
+const managementStore = new ManagementStore('./data/management-state.json');
 const vpwwInitializer = new VpwwInitializer(FEED_URLS, activeCache, cache);
 
-const feedFetcher = new JmaFeedFetcher(FEED_URLS);
-const batchBuilder = new WarningBatchBuilder(feedFetcher, cache);
+const feedFetcher = new JmaFeedFetcher(FEED_URLS, managementStore);
+const batchBuilder = new WarningBatchBuilder(feedFetcher, cache, managementStore);
 const notificationRouter = new NotificationRouter({
     activeCache,
     vxkoLevelCache,
     guildConfigStore,
-    channelConfig: CHANNEL_CONFIG
+    channelConfig: CHANNEL_CONFIG,
+    managementStore
 });
 const jmaFeedService = new JmaFeedService({
     batchBuilder,
     notificationRouter,
     cache,
-    activeCache
+    activeCache,
+    managementStore
 });
 const lifecycleService = new BotLifecycleService({
     client,
@@ -86,10 +89,16 @@ client.on('interactionCreate', async (interaction) => {
 
 lifecycleService.registerReadyHandler();
 
-//Mr. Kombu need this code to set up a simple HTTP server for health checks or keep-alive purposes.
-http.createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('OK');
-}).listen(process.env.PORT || 10000, '0.0.0.0');
+if (!process.env.MANAGEMENT_PASSWORD) {
+    console.error('[Management] MANAGEMENT_PASSWORD is not set; management login is disabled.');
+}
+const managementHost = process.env.MANAGEMENT_HOST || '127.0.0.1';
+const isLoopbackHost = ['127.0.0.1', '::1', 'localhost'].includes(managementHost);
+const secureCookies = process.env.MANAGEMENT_COOKIE_SECURE === 'true'
+    || (process.env.MANAGEMENT_COOKIE_SECURE !== 'false' && !isLoopbackHost);
+createManagementServer({ managementStore, secureCookies }).listen(
+    process.env.PORT || 10000,
+    managementHost
+);
 
 client.login(BOT_TOKEN);

@@ -8,12 +8,14 @@ export class JmaFeedService {
         notificationRouter,
         cache,
         activeCache,
+        managementStore = null,
         discordService = null
     }) {
         this.batchBuilder = batchBuilder;
         this.notificationRouter = notificationRouter;
         this.cache = cache;
         this.activeCache = activeCache;
+        this.managementStore = managementStore;
         this.notificationRouter.setDiscordService(discordService);
         this.isChecking = false;
     }
@@ -39,6 +41,16 @@ export class JmaFeedService {
             }
 
             exportBatchDebugLog(batchList);
+            try {
+                this.managementStore?.recordReceived(batchList);
+            } catch (err) {
+                console.error('[Management] Failed to record received information:', err.message);
+            }
+            try {
+                this.managementStore?.recordCandidates(batchList);
+            } catch (err) {
+                console.error('[Management] Failed to record publication candidates:', err.message);
+            }
             await this.notificationRouter.route(batchList);
 
             this.cache.save();

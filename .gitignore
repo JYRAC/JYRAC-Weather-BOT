@@ -9,6 +9,8 @@ config/guild_configs.json
 
 # Logs & runtime state
 logs/
+data/management-state.json
+data/management-state.json.tmp
 
 # Cache & temp files
 cache/processed_ids.json

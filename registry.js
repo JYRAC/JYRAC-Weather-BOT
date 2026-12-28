@@ -42,7 +42,8 @@ const TYPE_MODULES = {
             'VPCJ51',
             'VPFJ51',
             'VPZI50',
-            'VPCI50'
+            'VPCI50',
+            'VPFT50'
         ],
         handler: CommentaryHandler,
         formatter: CommentaryFormatter
