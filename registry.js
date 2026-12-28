@@ -2,12 +2,19 @@
 
 import { VpwwHandler } from './modules/vpww/vpwwHandler.js';
 import { VpwwFormatter } from './modules/vpww/vpwwFormatter.js';
+import { Vpbs50Handler } from './modules/vpbs50/vpbs50Handler.js';
+import { Vpbs50Formatter } from './modules/vpbs50/vpbs50Formatter.js';
 
 const TYPE_MODULES = {
     VPWW: {
         codes: ['VPWW55', 'VPWW56', 'VPWW57', 'VPWW58', 'VPWW59', 'VPWW60', 'VPWW61'],
         handler: VpwwHandler,
         formatter: VpwwFormatter
+    },
+    VPBS50: {
+        codes: ['VPBS50'],
+        handler: Vpbs50Handler,
+        formatter: Vpbs50Formatter
     }
 };
 
