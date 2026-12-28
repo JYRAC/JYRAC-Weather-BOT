@@ -30,7 +30,9 @@ export class WarningBatchBuilder {
                 const areaKey = (normalized.prefName && normalized.prefName !== '対象地域')
                     ? normalized.prefName
                     : normalized.url;
-                const mapKey = `${normalized.type}:${areaKey}`;
+                const mapKey = typeof handler.merge === 'function'
+                    ? `${normalized.type}:${areaKey}`
+                    : `${normalized.type}:${normalized.url || xmlUrl}`;
 
                 if (batchMap.has(mapKey) && typeof handler.merge === 'function') {
                     handler.merge(batchMap.get(mapKey), normalized);

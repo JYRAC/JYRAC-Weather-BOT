@@ -56,6 +56,7 @@ export class NotificationRouter {
             const targetItem = this.filterItemByAreas(item, route.areas);
             if (!targetItem) continue;
 
+            if (!this.shouldNotifyMode(targetItem, route.mode)) continue;
             const highOnly = route.mode === 'all';
             if (highOnly && !this.shouldNotifyAll(formatter, targetItem)) continue;
 
@@ -65,15 +66,19 @@ export class NotificationRouter {
     }
 
     async notifyFallbackChannels(item, routes, formatter, activeWarnings, previousActiveWarnings) {
-        if (this.channelConfig.allChannelId && this.shouldNotifyAll(formatter, item)) {
+        if (this.channelConfig.allChannelId
+            && this.shouldNotifyMode(item, 'all')
+            && this.shouldNotifyAll(formatter, item)) {
             const embed = formatter.toEmbed(item, { highOnly: true, activeWarnings, previousActiveWarnings });
             if (embed) await this.discordService.sendEmbeds(this.channelConfig.allChannelId, [embed]);
         }
 
         const normalChannelHasRoute = routes.some(
             route => String(route.channelId) === String(this.channelConfig.normalChannelId)
+                && route.mode !== 'all'
         );
-        if (this.channelConfig.normalChannelId && !normalChannelHasRoute) {
+        if (this.channelConfig.normalChannelId && !normalChannelHasRoute
+            && this.shouldNotifyMode(item, 'normal')) {
             const embed = formatter.toEmbed(item, { highOnly: false, activeWarnings, previousActiveWarnings });
             if (embed) await this.discordService.sendEmbeds(this.channelConfig.normalChannelId, [embed]);
         }
@@ -82,9 +87,18 @@ export class NotificationRouter {
     filterItemByAreas(item, areas) {
         if (!Array.isArray(areas) || areas.length === 0) return item;
         const areaSet = new Set(areas);
-        if (item.type === 'VPBS50') {
+        if (item.type === 'VPBS50' || item.type === 'VPHW51') {
             const matchedAreas = (item.areas || []).filter(area => areaSet.has(area.name));
             if (matchedAreas.length === 0) return null;
+
+            if (item.type === 'VPHW51') {
+                const matchedSightingAreas = (item.sightingAreas || []).filter(area => areaSet.has(area.name));
+                return {
+                    ...item,
+                    areas: matchedAreas,
+                    sightingAreas: matchedSightingAreas
+                };
+            }
 
             const infoTags = item.infoTags
                 .map(tag => ({ ...tag, areas: tag.areas.filter(area => areaSet.has(area.name)) }))
@@ -99,5 +113,11 @@ export class NotificationRouter {
         return typeof formatter.shouldNotifyAll === 'function'
             ? formatter.shouldNotifyAll(item)
             : item.maxRank === 'HIGH';
+    }
+
+    shouldNotifyMode(item, mode) {
+        if (item.type !== 'VPHW51') return true;
+        const hasSighting = (item.sightingAreas || []).length > 0;
+        return mode === 'all' ? hasSighting : true;
     }
 }

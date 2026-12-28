@@ -22,3 +22,7 @@ test_xml.js
 run-vpww-tests.js
 testfiles/
 tests/
+!tests/
+tests/**
+!tests/vphw51Fixtures.test.js
+!tests/vphw51Handler.test.js
