@@ -9,6 +9,7 @@ import {
     notifyListCommand,
     notifyClearCommand,
     weatherTimelineCommand,
+    weatherLatestCommand,
     buildConfigPanel,
     buildAreasModal,
     parseAreasInput
@@ -17,10 +18,16 @@ import {
 const DRAFT_TTL_MS = 15 * 60 * 1000;
 
 export class CommandService {
-    constructor(guildConfigStore, resetCacheCallback = null, weatherTimelineService = null) {
+    constructor(
+        guildConfigStore,
+        resetCacheCallback = null,
+        weatherTimelineService = null,
+        weatherLatestService = null
+    ) {
         this.store = guildConfigStore;
         this.resetCacheCallback = resetCacheCallback;
         this.weatherTimelineService = weatherTimelineService;
+        this.weatherLatestService = weatherLatestService;
         this.drafts = new Map();
     }
 
@@ -30,7 +37,8 @@ export class CommandService {
             resetCacheCommand.toJSON(),
             notifyListCommand.toJSON(),
             notifyClearCommand.toJSON(),
-            weatherTimelineCommand.toJSON()
+            weatherTimelineCommand.toJSON(),
+            weatherLatestCommand.toJSON()
         ];
     }
 
@@ -118,24 +126,32 @@ export class CommandService {
             });
         }
 
-        if (commandName === 'weather-timeline') {
-            if (!this.weatherTimelineService) {
+        if (commandName === 'weather-timeline' || commandName === 'weather-latest') {
+            const isLatest = commandName === 'weather-latest';
+            const service = isLatest ? this.weatherLatestService : this.weatherTimelineService;
+            if (!service) {
                 return interaction.reply({
-                    content: '時系列情報の取得機能が利用できません。',
-                    flags: MessageFlags.Ephemeral
+                    content: '気象情報の取得機能が利用できません。'
                 });
             }
 
             const prefecture = interaction.options.getString('prefecture', true);
             const area = interaction.options.getString('area')?.trim() || '';
-            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            await interaction.deferReply();
+
             try {
-                const content = await this.weatherTimelineService.getSummary(prefecture, area);
-                return interaction.editReply({ content });
+                const embeds = isLatest
+                    ? await service.getLatest(
+                        interaction.options.getString('category', true),
+                        prefecture,
+                        area
+                    )
+                    : [await service.getSummary(prefecture, area)];
+                return interaction.editReply({ embeds });
             } catch (err) {
-                console.error('[WeatherTimeline] error:', err);
+                console.error(`[${commandName}] error:`, err);
                 return interaction.editReply({
-                    content: '時系列情報を取得できませんでした。時間をおいて再度お試しください。'
+                    content: '気象情報を取得できませんでした。時間をおいて再度お試しください。'
                 });
             }
         }
@@ -193,7 +209,7 @@ export class CommandService {
     }
 
     async handleAutocomplete(interaction) {
-        if (interaction.commandName !== 'weather-timeline') return;
+        if (!['weather-timeline', 'weather-latest'].includes(interaction.commandName)) return;
 
         const focused = interaction.options.getFocused().toLocaleLowerCase('ja');
         const prefectures = REGIONS.flatMap(region => region.prefs);

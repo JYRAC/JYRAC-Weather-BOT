@@ -6,7 +6,8 @@ export {
     resetCacheCommand,
     notifyListCommand,
     notifyClearCommand,
-    weatherTimelineCommand
+    weatherTimelineCommand,
+    weatherLatestCommand
 } from './commandDefinitions.js';
 export { buildConfigPanel } from './configPanelBuilder.js';
 export { buildAreasModal, parseAreasInput } from './areasModalBuilder.js';

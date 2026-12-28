@@ -65,3 +65,32 @@ export const weatherTimelineCommand = new SlashCommandBuilder()
             .setDescription('市町村名で絞り込み（任意）')
             .setRequired(false)
     );
+
+export const weatherLatestCommand = new SlashCommandBuilder()
+    .setName('weather-latest')
+    .setDescription('対応している気象情報の最新電文をEmbedで表示します')
+    .addStringOption(opt =>
+        opt.setName('category')
+            .setDescription('取得する情報の種類')
+            .setRequired(true)
+            .addChoices(
+                { name: '気象警報・注意報', value: 'warning' },
+                { name: '指定河川洪水予報', value: 'flood' },
+                { name: '気象防災速報', value: 'disaster_flash' },
+                { name: '竜巻注意情報', value: 'tornado' },
+                { name: '気象解説情報', value: 'commentary' },
+                { name: '警報級の可能性「高」', value: 'early_warning' },
+                { name: '警戒・注意事項の時系列（VPWP50）', value: 'timeline' }
+            )
+    )
+    .addStringOption(opt =>
+        opt.setName('prefecture')
+            .setDescription('対象の都道府県')
+            .setRequired(true)
+            .setAutocomplete(true)
+    )
+    .addStringOption(opt =>
+        opt.setName('area')
+            .setDescription('市町村・地域名で絞り込み（任意）')
+            .setRequired(false)
+    );

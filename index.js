@@ -19,6 +19,7 @@ import { BotLifecycleService } from './services/botLifecycleService.js';
 import { GuildConfigStore } from './config/guildConfigStore.js';
 import { CommandService } from './services/commandService.js';
 import { WeatherTimelineService } from './services/weatherTimelineService.js';
+import { WeatherLatestService } from './services/weatherLatestService.js';
 
 const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
 const CHANNEL_CONFIG = {
@@ -66,10 +67,12 @@ const lifecycleService = new BotLifecycleService({
     discordServiceFactory: (readyClient) => new DiscordService(readyClient, 5)
 });
 const weatherTimelineService = new WeatherTimelineService(feedFetcher);
+const weatherLatestService = new WeatherLatestService(feedFetcher, weatherTimelineService);
 const commandService = new CommandService(
     guildConfigStore,
     () => lifecycleService.resetCaches(),
-    weatherTimelineService
+    weatherTimelineService,
+    weatherLatestService
 );
 lifecycleService.commandService = commandService;
 

@@ -1,6 +1,7 @@
 'use strict';
 
 import { REGIONS } from '../commands/configRegions.js';
+import { BaseFormatter } from '../formatters/baseFormatter.js';
 import { getPrefectureFromAreaCode } from '../utils/prefectureResolver.js';
 
 function asArray(value) {
@@ -119,43 +120,48 @@ function getRiskSummaries(report, prefecture) {
 }
 
 function formatSummary(prefecture, reportDateTime, summaries, requestedArea, areaExists, sourceUrl) {
-    const dateSuffix = reportDateTime
-        ? `（${reportDateTime.replace('T', ' ').replace(/:\d{2}(?:\+\d{2}:\d{2}|Z)?$/, '')} 発表）`
-        : '';
-    const lines = [
-        `【${prefecture}】気象警報・注意報時系列情報${dateSuffix}`,
-        '※警報・注意報の発表状況ではなく、予測情報です。'
-    ];
-
+    const fields = [];
+    let description = '警報・注意報の発表状況ではなく、予測情報です。';
     if (summaries.length === 0) {
         if (requestedArea && !areaExists) {
-            lines.push(`「${requestedArea}」は最新電文の対象地域に見つかりませんでした。市町村名を確認してください。`);
+            description += `\n\n「${requestedArea}」は最新電文の対象地域に見つかりませんでした。市町村名を確認してください。`;
         } else {
-            lines.push(requestedArea
+            description += `\n\n${requestedArea
                 ? `「${requestedArea}」に注意報級以上の危険度予測は見つかりませんでした。`
-                : '注意報級以上の危険度予測は見つかりませんでした。');
+                : '注意報級以上の危険度予測は見つかりませんでした。'}`;
         }
     } else {
-        let shownCount = 0;
-        const sourceLine = sourceUrl ? `\n[元電文を確認](${sourceUrl})` : '';
-        for (const summary of summaries) {
-            const block = [`\n**${summary.areaName}**`];
-            for (const risk of summary.risks.slice(0, 5)) {
+        const shown = summaries.slice(0, 25);
+        for (const summary of shown) {
+            const lines = [];
+            for (const risk of summary.risks.slice(0, 8)) {
                 const periods = formatPeriods(risk.periods);
                 const period = periods.length > 0 ? `（${periods.join('、')}）` : '';
-                block.push(`・${risk.element}: ${risk.name}${period}`);
+                lines.push(`・${risk.element}: ${risk.name}${period}`);
             }
-            if ([...lines, ...block, sourceLine].join('\n').length > 1850) break;
-            lines.push(...block);
-            shownCount++;
+            fields.push({
+                name: BaseFormatter.truncateText(summary.areaName || '対象地域', 256),
+                value: BaseFormatter.truncateText(lines.join('\n') || '顕著な危険度予測なし', 1024),
+                inline: false
+            });
         }
-        if (summaries.length > shownCount) {
-            lines.push(`\nほか ${summaries.length - shownCount} 地域。市町村名を指定すると絞り込めます。`);
+        if (summaries.length > shown.length) {
+            fields.push({
+                name: 'その他',
+                value: `ほか ${summaries.length - shown.length} 地域。市町村名を指定すると絞り込めます。`,
+                inline: false
+            });
         }
     }
 
-    if (sourceUrl) lines.push(`\n[元電文を確認](${sourceUrl})`);
-    return lines.join('\n').slice(0, 1950);
+    return BaseFormatter.buildBaseEmbed({
+        title: `【${prefecture}】気象警報・注意報時系列情報${BaseFormatter.formatDateSuffix(reportDateTime)}`,
+        description,
+        color: 0x3498DB,
+        url: sourceUrl,
+        reportDateTime,
+        fields
+    });
 }
 
 export class WeatherTimelineService {
@@ -183,7 +189,11 @@ export class WeatherTimelineService {
 
         const latestEntries = [...latestByAreaCode.values()];
         if (latestEntries.length === 0) {
-            return `【${prefecture}】VPWP50の最新電文がfeedに見つかりませんでした。`;
+            return BaseFormatter.buildBaseEmbed({
+                title: `【${prefecture}】気象警報・注意報時系列情報`,
+                description: 'VPWP50の最新電文がfeedに見つかりませんでした。',
+                color: 0x3498DB
+            });
         }
 
         const documents = await Promise.all(latestEntries.map(async entry => ({
