@@ -76,7 +76,12 @@ export class CommandService {
         if (commandName === 'set-channel') {
             const channel = interaction.options.getChannel('channel', true);
             const mode = interaction.options.getString('mode') || 'normal';
-            const existing = this.store.getGuildRoutes(guildId).find(r => r.channelId === channel.id);
+            const channelRoutes = this.store.getGuildRoutes(guildId)
+                .filter(route => route.channelId === channel.id);
+            const existing = channelRoutes.find(route => route.type === 'WARNING')
+                || channelRoutes.find(route => ['VPWW', 'VXKO'].includes(route.type || 'VPWW'))
+                || channelRoutes[0];
+            const existingType = existing?.type || 'VPWW';
 
             const draftId = crypto.randomBytes(6).toString('hex');
             const prefs = existing?.prefs || [];
@@ -88,7 +93,9 @@ export class CommandService {
                 guildId,
                 userId: interaction.user.id,
                 channelId: channel.id,
-                type: existing?.type || 'VPWW',
+                type: existing
+                    ? (['VPWW', 'VXKO', 'WARNING'].includes(existingType) ? 'WARNING' : existingType)
+                    : 'WARNING',
                 mode,
                 regionKey: matchedRegion,
                 prefs,
@@ -137,7 +144,10 @@ export class CommandService {
             const lines = routes.map(r => {
                 const prefs = r.prefs?.length ? r.prefs.join('、') : '全域';
                 const areas = r.areas?.length ? `（市町村: ${r.areas.join('、')}）` : '';
-                return `• <#${r.channelId}> | ${r.type || 'VPWW'} | ${r.mode} | ${prefs}${areas}`;
+                const typeLabel = ['VPWW', 'VXKO', 'WARNING'].includes(r.type || 'VPWW')
+                    ? '警報系'
+                    : r.type;
+                return `• <#${r.channelId}> | ${typeLabel} | ${r.mode} | ${prefs}${areas}`;
             });
             return interaction.reply({ content: lines.join('\n'), flags: MessageFlags.Ephemeral });
         }
@@ -167,7 +177,7 @@ export class CommandService {
         draft.updatedAt = Date.now();
 
         if (action === 'type') {
-            draft.type = interaction.values[0] || 'VPWW';
+            draft.type = interaction.values[0] || 'WARNING';
             return interaction.update(buildConfigPanel(draftId, draft));
         }
 
@@ -209,8 +219,9 @@ export class CommandService {
             this.drafts.delete(draftId);
             const prefsText = saved.prefs.length ? saved.prefs.join('、') : '全域';
             const areasText = saved.areas.length ? ` / 市町村: ${saved.areas.join('、')}` : '';
+            const typeText = saved.type === 'WARNING' ? '警報系' : saved.type;
             return interaction.update({
-                content: `保存しました: <#${saved.channelId}>（${saved.type} / ${saved.mode} / ${prefsText}${areasText}）`,
+                content: `保存しました: <#${saved.channelId}>（${typeText} / ${saved.mode} / ${prefsText}${areasText}）`,
                 components: []
             });
         }

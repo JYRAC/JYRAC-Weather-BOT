@@ -11,6 +11,7 @@ export class BotLifecycleService {
         channelConfig,
         processedCache,
         activeCache,
+        vxkoLevelCache = null,
         jmaFeedService,
         discordServiceFactory
     }) {
@@ -21,6 +22,7 @@ export class BotLifecycleService {
         this.channelConfig = channelConfig;
         this.processedCache = processedCache;
         this.activeCache = activeCache;
+        this.vxkoLevelCache = vxkoLevelCache;
         this.jmaFeedService = jmaFeedService;
         this.discordServiceFactory = discordServiceFactory;
         this.discordService = null;
@@ -69,6 +71,8 @@ export class BotLifecycleService {
             this.processedCache.save();
             this.activeCache.clear();
             this.activeCache.save();
+            this.vxkoLevelCache?.clear();
+            this.vxkoLevelCache?.save();
             await this.vpwwInitializer.initialize();
         } catch (err) {
             console.error('[Cache] resetCaches error:', err);

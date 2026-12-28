@@ -47,7 +47,9 @@ export class VpwwFormatter {
     }
 
     static shouldNotifyAll(item) {
-        return item.maxRank === 'HIGH' || item.warningItems.some(w => w.isHigh);
+        return item.highDowngrade
+            || item.maxRank === 'HIGH'
+            || item.warningItems.some(w => w.isHigh);
     }
 
     static filterHighHeadlines(headlines = [], fallbackHeadline = '') {
@@ -98,9 +100,20 @@ export class VpwwFormatter {
         }
 
         let targetWarnings = [...(item.warningItems || [])];
+        let downgradeOnly = false;
         if (highOnly) {
             const filtered = targetWarnings.filter(w => w.isHigh);
-            if (filtered.length > 0) targetWarnings = filtered;
+            if (filtered.length > 0) {
+                targetWarnings = filtered;
+            } else if (item.highDowngrade) {
+                const downgradeKeys = new Set((item.highDowngradeAreas || []).map(area =>
+                    `${area.areaCode || area.areaName}::${Number(area.code)}`
+                ));
+                targetWarnings = targetWarnings.filter(w =>
+                    downgradeKeys.has(`${w.areaCode || w.areaName}::${Number(w.code)}`)
+                );
+                downgradeOnly = true;
+            }
         }
 
         const fields = [];
@@ -122,37 +135,56 @@ export class VpwwFormatter {
 
         const byStatus = (label) => targetWarnings.filter(w => (w.statusLabel || w.status) === label);
 
-        // 1. 変化系セクション（[新規] / [切替] / [解除]）
-        const newItems = byStatus('新規');
-        if (newItems.length > 0) {
-            for (const f of this.buildComboFields(newItems, '[新規] ', 10)) {
-                addFieldSafely(f);
+        const resolvedItems = byStatus('解除');
+        if (downgradeOnly) {
+            const downgradeGroups = new Map();
+            for (const warning of targetWarnings) {
+                const label = warning.status === '解除' || warning.statusLabel === '解除'
+                    ? `[解除] ${warning.warningName}`
+                    : `[警報レベル低下] ${warning.warningName}`;
+                const areas = downgradeGroups.get(label) || [];
+                areas.push(warning.areaName);
+                downgradeGroups.set(label, areas);
             }
-        }
-
-        const switchItems = byStatus('切替');
-        if (switchItems.length > 0) {
-            const byPrev = new Map();
-            for (const w of switchItems) {
-                const hasDiffPrev = w.lastKindName && w.lastKindName !== w.warningName;
-                const key = hasDiffPrev ? `${w.warningName}（前: ${w.lastKindName}）` : w.warningName;
-                const list = byPrev.get(key) || [];
-                list.push(w.areaName);
-                byPrev.set(key, list);
-            }
-            for (const [label, areas] of byPrev.entries()) {
+            for (const [label, areas] of downgradeGroups) {
                 addFieldSafely({
-                    name: BaseFormatter.truncateText(`[切替] ${label}`, 256),
+                    name: BaseFormatter.truncateText(label, 256),
                     value: this.formatAreaListWithOverflow(areas, MAX_FIELD_VALUE_LENGTH),
                     inline: false
                 });
             }
-        }
+        } else {
+            // 1. 変化系セクション（[新規] / [切替] / [解除]）
+            const newItems = byStatus('新規');
+            if (newItems.length > 0) {
+                for (const f of this.buildComboFields(newItems, '[新規] ', 10)) {
+                    addFieldSafely(f);
+                }
+            }
 
-        const resolvedItems = byStatus('解除');
-        if (resolvedItems.length > 0) {
-            for (const field of VpwwResolvedFieldBuilder.build(resolvedItems, previousActiveWarnings)) {
-                addFieldSafely(field);
+            const switchItems = byStatus('切替');
+            if (switchItems.length > 0) {
+                const byPrev = new Map();
+                for (const w of switchItems) {
+                    const hasDiffPrev = w.lastKindName && w.lastKindName !== w.warningName;
+                    const key = hasDiffPrev ? `${w.warningName}（前: ${w.lastKindName}）` : w.warningName;
+                    const list = byPrev.get(key) || [];
+                    list.push(w.areaName);
+                    byPrev.set(key, list);
+                }
+                for (const [label, areas] of byPrev.entries()) {
+                    addFieldSafely({
+                        name: BaseFormatter.truncateText(`[切替] ${label}`, 256),
+                        value: this.formatAreaListWithOverflow(areas, MAX_FIELD_VALUE_LENGTH),
+                        inline: false
+                    });
+                }
+            }
+
+            if (resolvedItems.length > 0) {
+                for (const field of VpwwResolvedFieldBuilder.build(resolvedItems, previousActiveWarnings)) {
+                    addFieldSafely(field);
+                }
             }
         }
 
@@ -164,10 +196,11 @@ export class VpwwFormatter {
             ? activeWarnings
             : targetWarnings.filter(w => w.status !== '解除' && w.statusLabel !== '解除');
 
-        const activeSource = rawActive.filter(w => {
+        let activeSource = rawActive.filter(w => {
             if (w.status === '解除' || w.statusLabel === '解除') return false;
             return !resolvedSet.has(`${w.areaCode || w.areaName}::${w.warningName}`);
         });
+        if (downgradeOnly) activeSource = [];
 
         if (activeSource.length > 0) {
             const activeFields = this.buildComboFields(activeSource, '', 25);
@@ -186,7 +219,7 @@ export class VpwwFormatter {
 
         // ★ 3. 概要（highOnly 時は重要対象のみに絞る）
         const sourceHeadlines = highOnly
-            ? this.filterHighHeadlines(item.headlines, item.headline)
+            ? (downgradeOnly ? [] : this.filterHighHeadlines(item.headlines, item.headline))
             : (Array.isArray(item.headlines) && item.headlines.length > 0
                 ? item.headlines
                 : [item.headline].filter(Boolean));
@@ -194,6 +227,9 @@ export class VpwwFormatter {
         let description = uniqueHeadlines.length > 1
             ? uniqueHeadlines.map((t, i) => `${i + 1}. ${t}`).join('\n')
             : (uniqueHeadlines[0] || '詳細情報なし');
+        if (downgradeOnly) {
+            description = '危険警報以上から警報・注意報へ低下した地域の抜粋です。';
+        }
         if (truncated) {
             description = `${description}\n※文字数・項目数上限のため一部地域や種別を省略しています。`;
         }

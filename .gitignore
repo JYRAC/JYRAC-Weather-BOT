@@ -13,6 +13,7 @@ logs/
 # Cache & temp files
 cache/processed_ids.json
 cache/active_warnings.json
+cache/vxko_levels.json
 
 # Copilot
 copilot/
@@ -26,3 +27,5 @@ tests/
 tests/**
 !tests/vphw51Fixtures.test.js
 !tests/vphw51Handler.test.js
+!tests/vxkoFixtures.test.js
+!tests/vpwwHighDowngrade.test.js

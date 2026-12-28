@@ -21,6 +21,8 @@ for (const group of PHENOMENON_GROUPS) {
     }
 }
 
+const HIGH_RANK_KEYWORDS = ['危険警報', '特別警報', 'レベル４', 'レベル4', 'レベル５', 'レベル5'];
+
 export class ActiveWarningCache {
     constructor(filePath = './cache/active_warnings.json') {
         this.filePath = filePath;
@@ -44,6 +46,15 @@ export class ActiveWarningCache {
         const curTs = ActiveWarningCache.parseTimestamp(existingTime);
         if (incTs === null || curTs === null) return false;
         return incTs < curTs;
+    }
+
+    static isHighWarning(info) {
+        return HIGH_RANK_KEYWORDS.some(keyword => String(info?.warningName || '').includes(keyword));
+    }
+
+    static isSamePhenomenon(codeA, codeB) {
+        const groupA = CODE_TO_GROUP.get(Number(codeA));
+        return groupA ? groupA.includes(Number(codeB)) : Number(codeA) === Number(codeB);
     }
 
     load() {
@@ -84,6 +95,7 @@ export class ActiveWarningCache {
     applyItem(item) {
         const reportDateTime = item?.reportDateTime || '';
         const prefName = item?.prefName || '';
+        const highDowngradeAreas = new Map();
 
         for (const w of item?.warningItems || []) {
             if (!w?.areaName) continue;
@@ -94,8 +106,21 @@ export class ActiveWarningCache {
                 : (w.warningName ? `name:${w.warningName}` : null);
 
             if (w.status === '解除' || w.status === '発表警報・注意報はなし') {
+                const existingMap = this.byArea.get(areaKey);
+                const resolvedHigh = existingMap
+                    ? [...existingMap.values()].some(info =>
+                        ActiveWarningCache.isHighWarning(info)
+                        && (!codeNum || ActiveWarningCache.isSamePhenomenon(info.code, codeNum))
+                        && !ActiveWarningCache.isOlder(reportDateTime, info.reportDateTime)
+                    )
+                    : false;
+                if (resolvedHigh) highDowngradeAreas.set(areaKey, {
+                    areaCode: w.areaCode || null,
+                    areaName: w.areaName,
+                    code: codeNum
+                });
+
                 if (!kindKey) {
-                    const existingMap = this.byArea.get(areaKey);
                     if (!existingMap) continue;
                     const hasNewer = [...existingMap.values()].some(
                         info => ActiveWarningCache.isOlder(reportDateTime, info?.reportDateTime)
@@ -125,14 +150,34 @@ export class ActiveWarningCache {
                 this.byArea.set(areaKey, map);
             }
 
+            const sameGroup = CODE_TO_GROUP.get(codeNum);
+            if (sameGroup) {
+                const groupEntries = [...map.values()].filter(info =>
+                    sameGroup.includes(Number(info.code))
+                );
+                if (groupEntries.some(info => ActiveWarningCache.isOlder(reportDateTime, info.reportDateTime))) {
+                    continue;
+                }
+            }
+
             const existing = map.get(kindKey);
             if (existing && ActiveWarningCache.isOlder(reportDateTime, existing.reportDateTime)) {
                 continue;
             }
 
             // 同一現象グループ（例: 波浪特別警報・波浪警報・波浪注意報）の他階級が残っていれば削除する
-            const sameGroup = CODE_TO_GROUP.get(codeNum);
             if (sameGroup) {
+                const previousHigh = [...map.values()].filter(info =>
+                    ActiveWarningCache.isHighWarning(info)
+                    && sameGroup.includes(Number(info.code))
+                );
+                if (!ActiveWarningCache.isHighWarning(w) && previousHigh.length > 0) {
+                    highDowngradeAreas.set(areaKey, {
+                        areaCode: w.areaCode || null,
+                        areaName: w.areaName,
+                        code: codeNum
+                    });
+                }
                 for (const groupCode of sameGroup) {
                     if (groupCode !== codeNum) {
                         map.delete(`code:${groupCode}`);
@@ -150,6 +195,11 @@ export class ActiveWarningCache {
                 reportDateTime
             });
         }
+
+        return {
+            highDowngrade: highDowngradeAreas.size > 0,
+            highDowngradeAreas: [...highDowngradeAreas.values()]
+        };
     }
 
     getActiveByPref(prefName) {

@@ -7,6 +7,7 @@ import { Client, GatewayIntentBits } from 'discord.js';
 
 import { ProcessedIdCache } from './cache/processedIdCache.js';
 import { ActiveWarningCache } from './cache/activeWarningCache.js';
+import { VxkoLevelCache } from './cache/vxkoLevelCache.js';
 import { VpwwInitializer } from './modules/vpww/vpwwInitializer.js';
 import { DiscordService } from './services/discordService.js';
 import { JmaFeedService } from './services/jmaFeedService.js';
@@ -33,6 +34,7 @@ const FEED_URLS = [
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const cache = new ProcessedIdCache('./cache/processed_ids.json', 1000);
 const activeCache = new ActiveWarningCache('./cache/active_warnings.json');
+const vxkoLevelCache = new VxkoLevelCache('./cache/vxko_levels.json');
 const guildConfigStore = new GuildConfigStore('./config/guild_configs.json');
 const vpwwInitializer = new VpwwInitializer(FEED_URLS, activeCache, cache);
 
@@ -40,6 +42,7 @@ const feedFetcher = new JmaFeedFetcher(FEED_URLS);
 const batchBuilder = new WarningBatchBuilder(feedFetcher, cache);
 const notificationRouter = new NotificationRouter({
     activeCache,
+    vxkoLevelCache,
     guildConfigStore,
     channelConfig: CHANNEL_CONFIG
 });
@@ -56,6 +59,7 @@ const lifecycleService = new BotLifecycleService({
     channelConfig: CHANNEL_CONFIG,
     processedCache: cache,
     activeCache,
+    vxkoLevelCache,
     jmaFeedService,
     discordServiceFactory: (readyClient) => new DiscordService(readyClient, 5)
 });

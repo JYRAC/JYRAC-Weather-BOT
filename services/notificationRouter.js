@@ -1,15 +1,20 @@
 'use strict';
 
 import { getModuleByType } from '../registry.js';
+import { ActiveWarningCache } from '../cache/activeWarningCache.js';
+
+const WARNING_ROUTE_TYPES = new Set(['VPWW', 'VXKO']);
 
 export class NotificationRouter {
     constructor({
         activeCache,
+        vxkoLevelCache = null,
         guildConfigStore,
         channelConfig,
         discordService
     }) {
         this.activeCache = activeCache;
+        this.vxkoLevelCache = vxkoLevelCache;
         this.guildConfigStore = guildConfigStore;
         this.channelConfig = channelConfig;
         this.discordService = discordService;
@@ -22,26 +27,45 @@ export class NotificationRouter {
     async route(batchList) {
         const routes = this.guildConfigStore.getAllRoutes();
 
-        for (const item of batchList) {
-            const module = getModuleByType(item.type);
-            const formatter = module?.formatter;
-            if (!formatter) continue;
-
-            let activeWarnings = [];
-            let previousActiveWarnings = [];
-            if (item.type === 'VPWW') {
-                previousActiveWarnings = this.activeCache.getActiveByPref(item.prefName);
-                try {
-                    this.activeCache.applyItem(item);
-                } catch (err) {
-                    console.error('[ActiveCache] applyItem error:', err);
+        try {
+            for (const originalItem of batchList) {
+                let item = originalItem;
+                if (item.type === 'VXKO' && this.vxkoLevelCache) {
+                    item = this.vxkoLevelCache.applyItem(item);
+                    if (item.isStale) continue;
                 }
-                activeWarnings = this.activeCache.getActiveByPref(item.prefName);
-            }
-            const itemRoutes = routes.filter(route => (route.type || 'VPWW') === item.type);
 
-            await this.notifyGuildRoutes(item, itemRoutes, formatter, activeWarnings, previousActiveWarnings);
-            await this.notifyFallbackChannels(item, itemRoutes, formatter, activeWarnings, previousActiveWarnings);
+                const module = getModuleByType(item.type);
+                const formatter = module?.formatter;
+                if (!formatter) continue;
+
+                let activeWarnings = [];
+                let previousActiveWarnings = [];
+                if (item.type === 'VPWW') {
+                    previousActiveWarnings = this.activeCache.getActiveByPref(item.prefName);
+                    try {
+                        const result = this.activeCache.applyItem(item);
+                        item = {
+                            ...item,
+                            highDowngrade: result?.highDowngrade || false,
+                            highDowngradeAreas: result?.highDowngradeAreas || []
+                        };
+                    } catch (err) {
+                        console.error('[ActiveCache] applyItem error:', err);
+                    }
+                    activeWarnings = this.activeCache.getActiveByPref(item.prefName);
+                }
+                const itemRoutes = routes.filter(route => {
+                    const routeType = route.type || 'VPWW';
+                    return routeType === item.type
+                        || (routeType === 'WARNING' && WARNING_ROUTE_TYPES.has(item.type));
+                });
+
+                await this.notifyGuildRoutes(item, itemRoutes, formatter, activeWarnings, previousActiveWarnings);
+                await this.notifyFallbackChannels(item, itemRoutes, formatter, activeWarnings, previousActiveWarnings);
+            }
+        } finally {
+            this.vxkoLevelCache?.save();
         }
     }
 
@@ -87,6 +111,19 @@ export class NotificationRouter {
     filterItemByAreas(item, areas) {
         if (!Array.isArray(areas) || areas.length === 0) return item;
         const areaSet = new Set(areas);
+        if (item.type === 'VPWW') {
+            const warningItems = (item.warningItems || []).filter(w => areaSet.has(w.areaName));
+            if (warningItems.length === 0) return null;
+            const highDowngradeAreas = (item.highDowngradeAreas || []).filter(area =>
+                areaSet.has(area.areaName)
+            );
+            return {
+                ...item,
+                warningItems,
+                highDowngrade: highDowngradeAreas.length > 0,
+                highDowngradeAreas
+            };
+        }
         if (item.type === 'VPBS50' || item.type === 'VPHW51') {
             const matchedAreas = (item.areas || []).filter(area => areaSet.has(area.name));
             if (matchedAreas.length === 0) return null;
@@ -104,6 +141,34 @@ export class NotificationRouter {
                 .map(tag => ({ ...tag, areas: tag.areas.filter(area => areaSet.has(area.name)) }))
                 .filter(tag => tag.areas.length > 0);
             return { ...item, areas: matchedAreas, infoTags };
+        }
+        if (item.type === 'VXKO') {
+            if (item.floodAreas.length === 0 && item.mainMessages.length === 0) return item;
+
+            const matchedFloodAreas = item.floodAreas.filter(floodArea =>
+                areas.some(area =>
+                    floodArea.city === area
+                    || floodArea.subCityList.split(/[、,\s　]+/).includes(area)
+                )
+            );
+            if (item.floodAreas.length > 0 && matchedFloodAreas.length === 0) return null;
+
+            const matchedMessages = item.mainMessages.filter(message =>
+                message.stations.some(station =>
+                    areas.some(area => station.location.includes(area))
+                )
+                || areas.some(area => message.text.includes(area))
+            );
+            if (item.floodAreas.length === 0 && item.mainMessages.length > 0 && matchedMessages.length === 0) {
+                return null;
+            }
+            return {
+                ...item,
+                floodAreas: matchedFloodAreas.length > 0 ? matchedFloodAreas : item.floodAreas,
+                mainMessages: matchedMessages.length > 0
+                    ? matchedMessages
+                    : (item.floodAreas.length > 0 ? [] : item.mainMessages)
+            };
         }
         const warningItems = (item.warningItems || []).filter(w => areaSet.has(w.areaName));
         return warningItems.length === 0 ? null : { ...item, warningItems };

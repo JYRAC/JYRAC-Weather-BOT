@@ -18,7 +18,11 @@ export function buildConfigPanel(draftId, draft) {
         .setCustomId(`cfg:type:${draftId}`)
         .setPlaceholder('1. 情報種別を選択')
         .addOptions(
-            { label: 'VPWW（気象警報・注意報）', value: 'VPWW', default: draft.type === 'VPWW' },
+            {
+                label: '警報系（気象警報・河川洪水予報）',
+                value: 'WARNING',
+                default: draft.type === 'WARNING'
+            },
             { label: 'VPBS50（府県気象防災速報）', value: 'VPBS50', default: draft.type === 'VPBS50' },
             { label: 'VPHW51（竜巻注意情報）', value: 'VPHW51', default: draft.type === 'VPHW51' }
         );

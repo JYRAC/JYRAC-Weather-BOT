@@ -6,6 +6,8 @@ import { Vpbs50Handler } from './modules/vpbs50/vpbs50Handler.js';
 import { Vpbs50Formatter } from './modules/vpbs50/vpbs50Formatter.js';
 import { Vphw51Handler } from './modules/vphw51/vphw51Handler.js';
 import { Vphw51Formatter } from './modules/vphw51/vphw51Formatter.js';
+import { VxkoHandler } from './modules/vxko/vxkoHandler.js';
+import { VxkoFormatter } from './modules/vxko/vxkoFormatter.js';
 
 const TYPE_MODULES = {
     VPWW: {
@@ -22,6 +24,11 @@ const TYPE_MODULES = {
         codes: ['VPHW51'],
         handler: Vphw51Handler,
         formatter: Vphw51Formatter
+    },
+    VXKO: {
+        codes: Array.from({ length: 40 }, (_, index) => `VXKO${index + 50}`),
+        handler: VxkoHandler,
+        formatter: VxkoFormatter
     }
 };
 

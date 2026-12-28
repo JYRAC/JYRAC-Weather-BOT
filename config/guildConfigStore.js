@@ -59,7 +59,16 @@ export class GuildConfigStore {
         }
         const routes = this.data.guilds[guildId].routes;
         const type = route.type || 'VPWW';
-        const idx = routes.findIndex(r => r.channelId === route.channelId && (r.type || 'VPWW') === type);
+        if (type === 'WARNING') {
+            this.data.guilds[guildId].routes = routes.filter(existing =>
+                existing.channelId !== String(route.channelId)
+                || !['VPWW', 'VXKO', 'WARNING'].includes(existing.type || 'VPWW')
+            );
+        }
+        const currentRoutes = this.data.guilds[guildId].routes;
+        const idx = currentRoutes.findIndex(r =>
+            r.channelId === String(route.channelId) && (r.type || 'VPWW') === type
+        );
 
         const normalized = {
             channelId: String(route.channelId),
@@ -71,9 +80,9 @@ export class GuildConfigStore {
         };
 
         if (idx >= 0) {
-            routes[idx] = normalized;
+            currentRoutes[idx] = normalized;
         } else {
-            routes.push(normalized);
+            currentRoutes.push(normalized);
         }
         this.save();
         return normalized;
