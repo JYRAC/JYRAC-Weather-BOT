@@ -75,6 +75,7 @@ export const weatherLatestCommand = new SlashCommandBuilder()
             .setRequired(true)
             .addChoices(
                 { name: '気象警報・注意報', value: 'warning' },
+                { name: '台風解析・予報情報', value: 'typhoon' },
                 { name: '指定河川洪水予報', value: 'flood' },
                 { name: '気象防災速報', value: 'disaster_flash' },
                 { name: '竜巻注意情報', value: 'tornado' },

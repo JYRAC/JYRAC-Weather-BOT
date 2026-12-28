@@ -86,7 +86,7 @@ export class NotificationRouter {
             if (item.type === 'COMMENTARY' && route.mode === 'all') continue;
 
             const itemPrefs = item.prefs?.length ? item.prefs : [item.prefName];
-            if (Array.isArray(route.prefs) && route.prefs.length > 0
+            if (item.type !== 'VPTW' && Array.isArray(route.prefs) && route.prefs.length > 0
                 && !route.prefs.some(pref => itemPrefs.includes(pref))) {
                 continue;
             }

@@ -6,6 +6,7 @@ import { BaseFormatter } from '../formatters/baseFormatter.js';
 
 const CATEGORY_TYPES = {
     warning: ['VPWW'],
+    typhoon: ['VPTW'],
     flood: ['VXKO'],
     disaster_flash: ['VPBS50'],
     tornado: ['VPHW51'],
@@ -72,6 +73,7 @@ function filterItemByArea(item, areaName) {
 function noResultsEmbed(category, prefecture, requestedArea) {
     const categoryNames = {
         warning: '気象警報・注意報',
+        typhoon: '台風解析・予報情報',
         flood: '指定河川洪水予報',
         disaster_flash: '気象防災速報',
         tornado: '竜巻注意情報',

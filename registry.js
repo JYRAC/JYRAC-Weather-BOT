@@ -12,6 +12,8 @@ import { CommentaryHandler } from './modules/commentary/commentaryHandler.js';
 import { CommentaryFormatter } from './modules/commentary/commentaryFormatter.js';
 import { EarlyWarningHandler } from './modules/earlyWarning/earlyWarningHandler.js';
 import { EarlyWarningFormatter } from './modules/earlyWarning/earlyWarningFormatter.js';
+import { VptwHandler } from './modules/vptw/vptwHandler.js';
+import { VptwFormatter } from './modules/vptw/vptwFormatter.js';
 
 const TYPE_MODULES = {
     VPWW: {
@@ -49,6 +51,11 @@ const TYPE_MODULES = {
         codes: ['VPFD60', 'VPFD61'],
         handler: EarlyWarningHandler,
         formatter: EarlyWarningFormatter
+    },
+    VPTW: {
+        codes: Array.from({ length: 26 }, (_, index) => `VPTW${index + 60}`),
+        handler: VptwHandler,
+        formatter: VptwFormatter
     }
 };
 
