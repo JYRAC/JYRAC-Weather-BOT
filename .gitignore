@@ -29,3 +29,4 @@ tests/**
 !tests/vphw51Handler.test.js
 !tests/vxkoFixtures.test.js
 !tests/vpwwHighDowngrade.test.js
+!tests/processedIdCache.test.js

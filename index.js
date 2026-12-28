@@ -32,7 +32,7 @@ const FEED_URLS = [
 ];
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-const cache = new ProcessedIdCache('./cache/processed_ids.json', 1000);
+const cache = new ProcessedIdCache('./cache/processed_ids.json', 5000);
 const activeCache = new ActiveWarningCache('./cache/active_warnings.json');
 const vxkoLevelCache = new VxkoLevelCache('./cache/vxko_levels.json');
 const guildConfigStore = new GuildConfigStore('./config/guild_configs.json');
