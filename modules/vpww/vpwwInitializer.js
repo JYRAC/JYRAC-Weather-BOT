@@ -1,20 +1,14 @@
 'use strict';
 
-import fetch from 'node-fetch';
-import { XMLParser } from 'fast-xml-parser';
 import { VpwwHandler } from './vpwwHandler.js';
-import { normalizeVpwwXmlText } from '../../utils/xmlTextNormalizer.js';
+import { JmaFeedFetcher } from '../../services/jmaFeedFetcher.js';
 
 export class VpwwInitializer {
     constructor(feedUrls, activeCache, processedCache) {
         this.feedUrls = feedUrls;
         this.activeCache = activeCache;
         this.processedCache = processedCache;
-        this.xmlParser = new XMLParser({
-            ignoreAttributes: false,
-            attributeNamePrefix: '@_',
-            parseTagValue: false
-        });
+        this.feedFetcher = new JmaFeedFetcher(feedUrls);
     }
 
     async initialize() {
@@ -32,11 +26,8 @@ export class VpwwInitializer {
             if (!xmlUrl) continue;
 
             try {
-                const response = await fetch(xmlUrl);
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-                const xmlText = normalizeVpwwXmlText(await response.text());
-                const parsedDetail = this.xmlParser.parse(xmlText);
+                const parsedDetail = await this.feedFetcher.fetchDocument(xmlUrl);
+                if (!parsedDetail) throw new Error('XML document could not be fetched');
                 const item = VpwwHandler.handle(entry, parsedDetail);
                 if (item) {
                     this.activeCache.applyItem(item);
@@ -55,26 +46,10 @@ export class VpwwInitializer {
 
     async findVpwwEntries() {
         const entriesById = new Map();
-
-        for (const feedUrl of this.feedUrls) {
-            try {
-                const response = await fetch(feedUrl);
-                if (!response.ok) continue;
-
-                const parsedData = this.xmlParser.parse(await response.text());
-                const rawEntries = parsedData.feed?.entry;
-                const entries = rawEntries
-                    ? (Array.isArray(rawEntries) ? rawEntries : [rawEntries])
-                    : [];
-
-                for (const entry of entries) {
-                    const xmlUrl = String(entry.id || '');
-                    if (!/VPWW(?:53|54|55|56|57|58|59|60|61)/.test(xmlUrl)) continue;
-                    entriesById.set(xmlUrl, entry);
-                }
-            } catch (err) {
-                console.error(`[Startup] VPWW feed read error (${feedUrl}):`, err.message);
-            }
+        for (const entry of await this.feedFetcher.fetchEntries()) {
+            const xmlUrl = String(entry.id || '');
+            if (!/VPWW(?:53|54|55|56|57|58|59|60|61)/.test(xmlUrl)) continue;
+            entriesById.set(xmlUrl, entry);
         }
 
         return [...entriesById.values()].sort((a, b) => {

@@ -1,6 +1,8 @@
 'use strict';
 
 import { BaseFormatter } from '../../formatters/baseFormatter.js';
+import { VpwwFieldBuilder } from './vpwwFieldBuilder.js';
+import { VpwwResolvedFieldBuilder } from './vpwwResolvedFieldBuilder.js';
 
 const MAX_FIELD_VALUE_LENGTH = 1000;
 const MAX_EMBED_TOTAL_CHARS = 5800;
@@ -59,59 +61,11 @@ export class VpwwFormatter {
     }
 
     static formatAreaListWithOverflow(areas = [], maxLength = MAX_FIELD_VALUE_LENGTH) {
-        const uniqueAreas = [...new Set(areas.filter(Boolean))];
-        if (uniqueAreas.length === 0) return '対象地域なし';
-
-        const accepted = [];
-        for (let i = 0; i < uniqueAreas.length; i++) {
-            const candidate = [...accepted, uniqueAreas[i]].join('、');
-            const remaining = uniqueAreas.length - (i + 1);
-            const suffix = remaining > 0 ? `…ほか${remaining}件` : '';
-
-            if ((candidate + suffix).length <= maxLength) {
-                accepted.push(uniqueAreas[i]);
-            } else {
-                const restCount = uniqueAreas.length - accepted.length;
-                const base = accepted.length > 0 ? accepted.join('、') : uniqueAreas[0];
-                const tail = restCount > 0 ? `…ほか${restCount}件` : '';
-                return BaseFormatter.truncateText(`${base}${tail}`, maxLength);
-            }
-        }
-        return accepted.join('、');
+        return VpwwFieldBuilder.formatAreaList(areas, maxLength);
     }
 
     static buildComboFields(items, prefix = '', maxFields = 25) {
-        const byArea = new Map();
-        for (const w of items) {
-            if (!w.areaName || !w.warningName) continue;
-            const key = w.areaCode || w.areaName;
-            const entry = byArea.get(key) || { areaName: w.areaName, kinds: new Map() };
-            entry.kinds.set(w.warningName, Number(w.code ?? 0));
-            byArea.set(key, entry);
-        }
-
-        const byCombo = new Map();
-        for (const { areaName, kinds } of byArea.values()) {
-            const sorted = [...kinds.entries()].sort((a, b) => this.getCodeRank(b[1]) - this.getCodeRank(a[1]));
-            const combo = sorted.map(([name]) => name).join(' / ');
-            const list = byCombo.get(combo) || [];
-            list.push(areaName);
-            byCombo.set(combo, list);
-        }
-
-        return [...byCombo.entries()]
-            .sort((a, b) => {
-                const aMin = Math.min(...a[0].split(' / ').map(n => this.getPriority(n)));
-                const bMin = Math.min(...b[0].split(' / ').map(n => this.getPriority(n)));
-                if (aMin !== bMin) return aMin - bMin;
-                return b[1].length - a[1].length;
-            })
-            .slice(0, maxFields)
-            .map(([combo, areas]) => ({
-                name: BaseFormatter.truncateText(prefix ? `${prefix}${combo}` : combo, 256),
-                value: this.formatAreaListWithOverflow(areas, MAX_FIELD_VALUE_LENGTH),
-                inline: false
-            }));
+        return VpwwFieldBuilder.buildComboFields(items, this, prefix, maxFields);
     }
 
     static toEmbed(item, { highOnly = false, activeOnly = false, activeWarnings = [], previousActiveWarnings = [] } = {}) {
@@ -197,54 +151,8 @@ export class VpwwFormatter {
 
         const resolvedItems = byStatus('解除');
         if (resolvedItems.length > 0) {
-            const resolvedByArea = new Map();
-            for (const w of resolvedItems) {
-                const areaKey = w.areaCode || w.areaName;
-                const items = resolvedByArea.get(areaKey) || [];
-                items.push(w);
-                resolvedByArea.set(areaKey, items);
-            }
-
-            const areasByKind = new Map();
-            for (const [areaKey, items] of resolvedByArea) {
-                const namedItems = items.filter(w => w.warningName);
-                let warningNames = [...new Set(namedItems.map(w => w.warningName))];
-                for (const unnamedItem of items.filter(w => !w.warningName)) {
-                    const areaNames = new Set(items.map(w => w.areaName).filter(Boolean));
-                    const candidates = previousActiveWarnings
-                        .filter(w => (w.areaCode || w.areaName) === areaKey || areaNames.has(w.areaName))
-                        .map(w => w.warningName)
-                        .filter(Boolean);
-                    const sourceCode = unnamedItem.sourceCode || '';
-                    const matchesSource = candidates.filter(name => {
-                        if (sourceCode.includes('VPWW58')) return /暴風|強風|風雪/.test(name);
-                        if (sourceCode.includes('VPWW59')) return /波浪/.test(name);
-                        if (sourceCode.includes('VPWW60')) return /大雪|着雪|風雪/.test(name);
-                        if (sourceCode.includes('VPWW61')) return /雷|着雪|霧|乾燥|低温|なだれ|融雪/.test(name);
-                        return true;
-                    });
-                    warningNames.push(...matchesSource);
-                }
-                warningNames = [...new Set(warningNames)];
-                const kinds = warningNames;
-                const areaName = items.find(w => w.areaName)?.areaName;
-
-                for (const kind of kinds) {
-                    const areas = areasByKind.get(kind) || new Map();
-                    if (areaName) areas.set(areaKey, areaName);
-                    areasByKind.set(kind, areas);
-                }
-            }
-
-            for (const [warningName, areaMap] of areasByKind.entries()) {
-                const fieldName = warningName
-                    ? `[解除] ${warningName}`
-                    : '[解除]';
-                addFieldSafely({
-                    name: BaseFormatter.truncateText(fieldName, 256),
-                    value: this.formatAreaListWithOverflow([...areaMap.values()], MAX_FIELD_VALUE_LENGTH),
-                    inline: false
-                });
+            for (const field of VpwwResolvedFieldBuilder.build(resolvedItems, previousActiveWarnings)) {
+                addFieldSafely(field);
             }
         }
 

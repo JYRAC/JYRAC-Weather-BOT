@@ -19,3 +19,6 @@ copilot/
 
 # Test files
 test_xml.js
+run-vpww-tests.js
+testfiles/
+tests/
