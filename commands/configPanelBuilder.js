@@ -29,7 +29,8 @@ export function buildConfigPanel(draftId, draft) {
                 default: draft.type === 'WARNING'
             },
             { label: 'VPBS50（府県気象防災速報）', value: 'VPBS50', default: draft.type === 'VPBS50' },
-            { label: 'VPHW51（竜巻注意情報）', value: 'VPHW51', default: draft.type === 'VPHW51' }
+            { label: 'VPHW51（竜巻注意情報）', value: 'VPHW51', default: draft.type === 'VPHW51' },
+            { label: 'VPFD60/61（警報級の可能性「高」）', value: 'EARLY_WARNING', default: draft.type === 'EARLY_WARNING' }
         ];
 
     if (draft.mode !== 'details') {
@@ -37,6 +38,11 @@ export function buildConfigPanel(draftId, draft) {
             label: '気象解説情報（VPZJ/VPCJ/VPFJ51、VPZI/VPCI50）',
             value: 'COMMENTARY',
             default: draft.type === 'COMMENTARY'
+        });
+        typeOptions.push({
+            label: 'VPFD60/61（警報級の可能性「高」）',
+            value: 'EARLY_WARNING',
+            default: draft.type === 'EARLY_WARNING'
         });
     }
 

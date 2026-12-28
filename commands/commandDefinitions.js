@@ -50,3 +50,18 @@ export const notifyClearCommand = new SlashCommandBuilder()
             .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
             .setRequired(true)
     );
+
+export const weatherTimelineCommand = new SlashCommandBuilder()
+    .setName('weather-timeline')
+    .setDescription('指定した都道府県の最新VPWP50危険度時系列を表示します')
+    .addStringOption(opt =>
+        opt.setName('prefecture')
+            .setDescription('対象の都道府県')
+            .setRequired(true)
+            .setAutocomplete(true)
+    )
+    .addStringOption(opt =>
+        opt.setName('area')
+            .setDescription('市町村名で絞り込み（任意）')
+            .setRequired(false)
+    );

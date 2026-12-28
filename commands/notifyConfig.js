@@ -5,7 +5,8 @@ export {
     setChannelCommand,
     resetCacheCommand,
     notifyListCommand,
-    notifyClearCommand
+    notifyClearCommand,
+    weatherTimelineCommand
 } from './commandDefinitions.js';
 export { buildConfigPanel } from './configPanelBuilder.js';
 export { buildAreasModal, parseAreasInput } from './areasModalBuilder.js';

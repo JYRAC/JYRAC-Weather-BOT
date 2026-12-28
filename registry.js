@@ -10,6 +10,8 @@ import { VxkoHandler } from './modules/vxko/vxkoHandler.js';
 import { VxkoFormatter } from './modules/vxko/vxkoFormatter.js';
 import { CommentaryHandler } from './modules/commentary/commentaryHandler.js';
 import { CommentaryFormatter } from './modules/commentary/commentaryFormatter.js';
+import { EarlyWarningHandler } from './modules/earlyWarning/earlyWarningHandler.js';
+import { EarlyWarningFormatter } from './modules/earlyWarning/earlyWarningFormatter.js';
 
 const TYPE_MODULES = {
     VPWW: {
@@ -42,6 +44,11 @@ const TYPE_MODULES = {
         ],
         handler: CommentaryHandler,
         formatter: CommentaryFormatter
+    },
+    EARLY_WARNING: {
+        codes: ['VPFD60', 'VPFD61'],
+        handler: EarlyWarningHandler,
+        formatter: EarlyWarningFormatter
     }
 };
 

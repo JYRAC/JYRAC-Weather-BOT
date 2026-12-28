@@ -136,6 +136,12 @@ export class NotificationRouter {
                 .filter(tag => tag.areas.length > 0);
             return { ...item, areas: matchedAreas, infoTags };
         }
+        if (item.type === 'EARLY_WARNING') {
+            const highItems = (item.highItems || []).filter(highItem =>
+                areaSet.has(highItem.areaName)
+            );
+            return highItems.length === 0 ? null : { ...item, highItems };
+        }
         if (item.type === 'VPWW') {
             const warningItems = (item.warningItems || []).filter(w => areaSet.has(w.areaName));
             if (warningItems.length === 0) return null;
