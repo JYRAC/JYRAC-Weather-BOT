@@ -4,6 +4,7 @@ import { getModuleByType } from '../registry.js';
 import { ActiveWarningCache } from '../cache/activeWarningCache.js';
 
 const WARNING_ROUTE_TYPES = new Set(['VPWW', 'VXKO']);
+const DETAILS_ROUTE_TYPES = new Set(['COMMENTARY', 'VPTW']);
 
 export class NotificationRouter {
     constructor({
@@ -72,7 +73,7 @@ export class NotificationRouter {
 
     async notifyDetailsChannel(item, formatter, routes) {
         const hasDetailsRoute = routes.some(route => route.mode === 'details');
-        if (item.type !== 'COMMENTARY' || hasDetailsRoute || !this.channelConfig.detailsChannelId) return;
+        if (!DETAILS_ROUTE_TYPES.has(item.type) || hasDetailsRoute || !this.channelConfig.detailsChannelId) return;
         const embed = formatter.toEmbed(item);
         if (embed) {
             await this.discordService.sendEmbeds(this.channelConfig.detailsChannelId, [embed]);
@@ -81,9 +82,9 @@ export class NotificationRouter {
 
     async notifyGuildRoutes(item, routes, formatter, activeWarnings, previousActiveWarnings) {
         for (const route of routes) {
-            if ((item.type === 'COMMENTARY') !== (route.mode === 'details')) continue;
+            if (DETAILS_ROUTE_TYPES.has(item.type) !== (route.mode === 'details')) continue;
 
-            if (item.type === 'COMMENTARY' && route.mode === 'all') continue;
+            if (DETAILS_ROUTE_TYPES.has(item.type) && route.mode === 'all') continue;
 
             const itemPrefs = item.prefs?.length ? item.prefs : [item.prefName];
             if (item.type !== 'VPTW' && Array.isArray(route.prefs) && route.prefs.length > 0
@@ -104,7 +105,7 @@ export class NotificationRouter {
     }
 
     async notifyFallbackChannels(item, routes, formatter, activeWarnings, previousActiveWarnings) {
-        if (item.type === 'COMMENTARY') return;
+        if (DETAILS_ROUTE_TYPES.has(item.type)) return;
 
         if (this.channelConfig.allChannelId
             && this.shouldNotifyMode(item, 'all')

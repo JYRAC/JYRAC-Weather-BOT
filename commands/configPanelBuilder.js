@@ -17,6 +17,11 @@ export function buildConfigPanel(draftId, draft) {
     const typeOptions = draft.mode === 'details'
         ? [
             {
+                label: '台風解析・予報情報（VPTW60～85）',
+                value: 'VPTW',
+                default: draft.type === 'VPTW'
+            },
+            {
                 label: '気象解説情報（VPZJ/VPCJ/VPFJ51、VPZI/VPCI50）',
                 value: 'COMMENTARY',
                 default: draft.type === 'COMMENTARY'

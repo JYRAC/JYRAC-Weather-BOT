@@ -93,7 +93,7 @@ export class CommandService {
             const channelRoutes = this.store.getGuildRoutes(guildId)
                 .filter(route => route.channelId === channel.id);
             const existing = mode === 'details'
-                ? channelRoutes.find(route => route.type === 'COMMENTARY')
+                ? channelRoutes.find(route => ['COMMENTARY', 'VPTW'].includes(route.type))
                 : channelRoutes.find(route => route.type === 'WARNING')
                     || channelRoutes.find(route => ['VPWW', 'VXKO'].includes(route.type || 'VPWW'))
                     || channelRoutes.find(route => route.type !== 'COMMENTARY');
@@ -111,7 +111,7 @@ export class CommandService {
                 channelId: channel.id,
                 type: existing
                     ? (['VPWW', 'VXKO', 'WARNING'].includes(existingType) ? 'WARNING' : existingType)
-                    : (mode === 'details' ? 'COMMENTARY' : 'WARNING'),
+                    : (mode === 'details' ? 'VPTW' : 'WARNING'),
                 mode,
                 regionKey: matchedRegion,
                 prefs,
