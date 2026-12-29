@@ -100,6 +100,7 @@ function setSecurityHeaders(response) {
 
 export function createManagementServer({
     managementStore,
+    isReady = () => true,
     password = process.env.MANAGEMENT_PASSWORD || '',
     secureCookies = process.env.MANAGEMENT_COOKIE_SECURE !== 'false',
     trustProxy = process.env.MANAGEMENT_TRUST_PROXY === 'true'
@@ -114,8 +115,8 @@ export function createManagementServer({
             const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
 
             if (request.method === 'GET' && url.pathname === '/healthz') {
-                response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-                response.end('OK');
+                response.writeHead(isReady() ? 200 : 503, { 'Content-Type': 'text/plain; charset=utf-8' });
+                response.end(isReady() ? 'OK' : 'NOT READY');
                 return;
             }
 

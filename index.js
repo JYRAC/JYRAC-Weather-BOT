@@ -22,7 +22,7 @@ import { WeatherLatestService } from './services/weatherLatestService.js';
 import { ManagementStore } from './services/managementStore.js';
 import { createManagementServer } from './services/managementServer.js';
 
-const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
+const BOT_TOKEN = process.env.DISCORD_TOKEN;
 const CHANNEL_CONFIG = {
     normalChannelId: process.env.NORMAL_CHANNEL_ID,
     allChannelId: process.env.ALL_CHANNEL_ID,
@@ -35,7 +35,10 @@ const FEED_URLS = [
     'https://www.data.jma.go.jp/developer/xml/feed/eqvol.xml'
 ];
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({
+    intents: [GatewayIntentBits.Guilds],
+    rest: process.env.DISCORD_API_BASE ? { api: process.env.DISCORD_API_BASE } : {}
+});
 const cache = new ProcessedIdCache('./cache/processed_ids.json', 5000);
 const changedNotificationCache = new ChangedNotificationCache('./cache/changed_notifications.json');
 const activeCache = new ActiveWarningCache('./cache/active_warnings.json');
@@ -99,7 +102,7 @@ const managementHost = process.env.MANAGEMENT_HOST || '127.0.0.1';
 const isLoopbackHost = ['127.0.0.1', '::1', 'localhost'].includes(managementHost);
 const secureCookies = process.env.MANAGEMENT_COOKIE_SECURE === 'true'
     || (process.env.MANAGEMENT_COOKIE_SECURE !== 'false' && !isLoopbackHost);
-createManagementServer({ managementStore, secureCookies }).listen(
+createManagementServer({ managementStore, secureCookies, isReady: () => client.isReady() }).listen(
     process.env.PORT || 10000,
     managementHost
 );

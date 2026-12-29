@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: jyrac-weather
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    autoDeploy: false
+    healthCheckPath: /healthz
+    envVars:
+      - { key: OPENBAO_NB_ADDR, value: "https://100.125.124.43:8210" }
+      - { key: BROKER_NB_ADDR, value: "100.125.240.250:8210" }
+      - { key: BROKER_HOSTNAME, value: "discord-broker.netbird.cloud" }
+      - { key: MANAGEMENT_HOST, value: "0.0.0.0" }
+      - { key: NORMAL_CHANNEL_ID, sync: false }
+      - { key: ALL_CHANNEL_ID, sync: false }
+      - { key: DETAILS_CHANNEL_ID, sync: false }
