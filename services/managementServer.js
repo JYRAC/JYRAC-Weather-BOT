@@ -101,6 +101,7 @@ function setSecurityHeaders(response) {
 export function createManagementServer({
     managementStore,
     isReady = () => true,
+    trusted = false,
     password = process.env.MANAGEMENT_PASSWORD || '',
     secureCookies = process.env.MANAGEMENT_COOKIE_SECURE !== 'false',
     trustProxy = process.env.MANAGEMENT_TRUST_PROXY === 'true'
@@ -208,7 +209,9 @@ export function createManagementServer({
 
             if (request.url?.startsWith('/api/')) {
                 const sessionId = parseCookies(request.headers.cookie)[SESSION_COOKIE];
-                const session = sessionId ? sessions.get(sessionId) : null;
+                const session = trusted
+                    ? { actor: decodeURIComponent(request.headers['x-actor'] || 'operator'), expiresAt: Infinity }
+                    : sessions.get(sessionId);
                 if (!session || session.expiresAt <= Date.now()) {
                     if (sessionId) sessions.delete(sessionId);
                     sendJson(response, 401, { error: 'ログインしてください。' });

@@ -111,4 +111,9 @@ cat /tmp/vault.hcl /etc/openbao/agent.hcl > /tmp/agent.hcl
 
 
 echo "OPENBAO_VIA=netbird addr=$BAO_ADDR"
+# 4. Transit 署名の口（127.0.0.1:8200）だけを受け持つ、2 つ目の Agent（api_proxy。env_template とは同居できない）。
+#    Bot は、トークンも NetBird も意識せずに、ここ経由で署名だけを呼ぶ（Worker への認証に使う）。
+cat /tmp/vault.hcl /etc/openbao/agent-proxy.hcl > /tmp/agent-proxy.hcl
+bao agent -config=/tmp/agent-proxy.hcl 2>&1 | awk '{ print "[bao-proxy] " $0; fflush() }' &
+
 exec bao agent -config=/tmp/agent.hcl

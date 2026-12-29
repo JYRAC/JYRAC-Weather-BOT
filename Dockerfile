@@ -41,6 +41,7 @@ COPY . .
 COPY openbao/ca.crt /etc/openbao/ca.crt
 COPY openbao/agent.hcl /etc/openbao/agent.hcl
 COPY openbao/entrypoint.sh /entrypoint.sh
+COPY openbao/agent-proxy.hcl /etc/openbao/agent-proxy.hcl
 COPY openbao/netbird-up.sh /netbird-up.sh
 RUN sed -i 's/\r$//' /entrypoint.sh /netbird-up.sh && chmod +x /entrypoint.sh /netbird-up.sh
 

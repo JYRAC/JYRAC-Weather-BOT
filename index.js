@@ -1,5 +1,6 @@
 'use strict';
 
+import { startWorkerLink } from './services/workerLink.js';
 import 'dotenv/config';
 import { Client, GatewayIntentBits } from 'discord.js';
 
@@ -107,4 +108,12 @@ createManagementServer({ managementStore, secureCookies, isReady: () => client.i
     managementHost
 );
 
+if (process.env.WORKER_WS_URL) {
+    // 緊急停止の状態を受け取ってから Discord にログインする（最大15秒待つ）
+    await startWorkerLink({
+        url: process.env.WORKER_WS_URL,
+        server: createManagementServer({ managementStore, trusted: true }),
+        store: managementStore
+    });
+}
 client.login(BOT_TOKEN);
