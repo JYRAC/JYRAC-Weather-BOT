@@ -11,6 +11,7 @@ const CATEGORY_TYPES = {
     disaster_flash: ['VPBS50'],
     tornado: ['VPHW51'],
     commentary: ['COMMENTARY'],
+    commentary_general: ['COMMENTARY'],
     early_warning: ['EARLY_WARNING']
 };
 
@@ -78,6 +79,7 @@ function noResultsEmbed(category, prefecture, requestedArea) {
         disaster_flash: '気象防災速報',
         tornado: '竜巻注意情報',
         commentary: '気象解説情報',
+        commentary_general: '全般気象解説情報',
         early_warning: '警報級の可能性「高」'
     };
     const title = category === 'timeline'
@@ -103,8 +105,12 @@ export class WeatherLatestService {
         }
 
         const types = CATEGORY_TYPES[category];
+        const isGeneralCommentary = category === 'commentary_general';
+        const targetPrefecture = isGeneralCommentary ? '全国' : prefecture;
         const prefectureCode = getPrefectureCode(prefecture);
-        if (!types || !prefectureCode) throw new Error('カテゴリまたは都道府県名が正しくありません。');
+        if (!types || (!isGeneralCommentary && !prefectureCode)) {
+            throw new Error('カテゴリまたは都道府県名が正しくありません。');
+        }
 
         const candidatesByKey = new Map();
         for (const entry of await this.feedFetcher.fetchEntries()) {
@@ -113,8 +119,9 @@ export class WeatherLatestService {
 
             const matched = resolveModuleByUrl(metadata.url);
             if (!matched || !types.includes(matched.type)) continue;
-            if (!metadata.areaCode.startsWith(prefectureCode)
-                && metadata.areaCode !== '010000') {
+            if (isGeneralCommentary
+                ? metadata.areaCode !== '010000'
+                : !metadata.areaCode.startsWith(prefectureCode) && metadata.areaCode !== '010000') {
                 continue;
             }
 
@@ -138,11 +145,14 @@ export class WeatherLatestService {
 
             const item = matched.handler.handle(entry, parsed);
             if (!item) continue;
+            if (isGeneralCommentary && !item.title.includes('全般気象解説情報')) continue;
             const itemPrefs = item.prefs?.length
                 ? item.prefs
                 : (item.prefName ? [item.prefName] : []);
             const metadata = entryMetadata(entry);
-            const entryTargetsPrefecture = metadata?.areaCode.startsWith(prefectureCode);
+            const entryTargetsPrefecture = isGeneralCommentary
+                ? metadata?.areaCode === '010000'
+                : metadata?.areaCode.startsWith(prefectureCode);
             if (!entryTargetsPrefecture
                 && !itemPrefs.includes(prefecture)
                 && item.prefName !== '全国') {
@@ -157,7 +167,7 @@ export class WeatherLatestService {
             if (embed) embeds.push(embed);
         }
 
-        if (embeds.length === 0) return [noResultsEmbed(category, prefecture, requestedArea)];
+        if (embeds.length === 0) return [noResultsEmbed(category, targetPrefecture, requestedArea)];
         return embeds.slice(0, 10);
     }
 }

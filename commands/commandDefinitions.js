@@ -56,7 +56,7 @@ export const weatherTimelineCommand = new SlashCommandBuilder()
     .setDescription('指定した都道府県の最新VPWP50危険度時系列を表示します')
     .addStringOption(opt =>
         opt.setName('prefecture')
-            .setDescription('対象の都道府県')
+            .setDescription('都道府県名を入力して検索（候補は最大25件）')
             .setRequired(true)
             .setAutocomplete(true)
     )
@@ -79,15 +79,16 @@ export const weatherLatestCommand = new SlashCommandBuilder()
                 { name: '指定河川洪水予報', value: 'flood' },
                 { name: '気象防災速報', value: 'disaster_flash' },
                 { name: '竜巻注意情報', value: 'tornado' },
-                { name: '気象解説情報', value: 'commentary' },
+                { name: '地域別の気象解説情報', value: 'commentary' },
+                { name: '全般気象解説情報', value: 'commentary_general' },
                 { name: '警報級の可能性「高」', value: 'early_warning' },
                 { name: '警戒・注意事項の時系列（VPWP50）', value: 'timeline' }
             )
     )
     .addStringOption(opt =>
         opt.setName('prefecture')
-            .setDescription('対象の都道府県')
-            .setRequired(true)
+            .setDescription('都道府県名を入力して検索（候補は最大25件）')
+            .setRequired(false)
             .setAutocomplete(true)
     )
     .addStringOption(opt =>

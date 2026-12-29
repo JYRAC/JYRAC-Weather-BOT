@@ -98,7 +98,7 @@
                 <div class="table-wrap">
                     <table>
                         <thead>
-                            <tr><th>試行時刻</th><th>情報</th><th>種別</th><th>送信先</th><th>結果</th><th>送信数</th></tr>
+                            <tr><th>試行時刻</th><th>種別</th><th>情報</th><th>Description</th><th>送信先</th><th>結果</th><th>送信数</th></tr>
                         </thead>
                         <tbody id="deliveries-body"></tbody>
                     </table>
@@ -213,6 +213,10 @@
             <button id="close-details" class="secondary">閉じる</button>
         </div>
         <dl id="detail-content"></dl>
+        <section id="formatted-preview" class="formatted-preview" hidden>
+            <h3>Discord送信内容</h3>
+            <article id="formatted-embed" class="formatted-embed"></article>
+        </section>
         <a id="source-link" target="_blank" rel="noopener noreferrer">元電文を開く</a>
     </dialog>
 </body>

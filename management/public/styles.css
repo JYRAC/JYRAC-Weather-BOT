@@ -80,7 +80,7 @@ td { font-size: .88rem; }
 .candidate-panel { margin-bottom: 20px; }
 .candidate-filter { width: min(220px, 100%); }
 .candidate-rank { display: block; margin-top: 5px; color: #607080; font-size: .78rem; }
-.candidate-actions { min-width: 150px; white-space: nowrap; }
+.candidate-actions { min-width: 230px; white-space: nowrap; }
 .candidate-actions button { min-height: 34px; margin: 2px; padding: 6px 9px; font-size: .8rem; }
 .candidate-APPROVED { color: #236239; background: #e7f6ec; }
 .candidate-REJECTED { color: #8d2424; background: #ffebeb; }
@@ -109,6 +109,14 @@ td { font-size: .88rem; }
 .details-dialog dt, .details-dialog dd { margin: 0; padding: 10px 8px; border-bottom: 1px solid #e8edf1; overflow-wrap: anywhere; white-space: pre-line; }
 .details-dialog dt { color: #607080; font-size: .85rem; }
 .details-dialog a { color: #1769aa; }
+.formatted-preview { margin: 22px 0; }
+.formatted-preview h3 { margin: 0 0 10px; font-size: 1rem; }
+.formatted-embed { border-left: 4px solid #5865f2; border-radius: 3px; padding: 14px 16px; background: #f4f6f8; overflow-wrap: anywhere; white-space: pre-line; }
+.formatted-embed h4 { margin: 0 0 10px; font-size: 1rem; }
+.formatted-embed p { margin: 0 0 12px; }
+.formatted-embed-field { margin-top: 12px; }
+.formatted-embed-field p { margin: 4px 0 0; }
+.formatted-embed small { display: block; margin-top: 12px; color: #607080; }
 footer { padding: 20px 4px 0; }
 
 [hidden] { display: none !important; }

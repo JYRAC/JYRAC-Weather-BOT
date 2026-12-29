@@ -6,19 +6,18 @@ import { XMLParser } from 'fast-xml-parser';
 import { Client, GatewayIntentBits } from 'discord.js';
 import fs from 'fs';
 
-import { VpwwHandler } from './handlers/vpwwHandler.js';
-import { DiscordService } from './services/discordServices.js';
+import { VptwHandler } from './modules/vptw/vptwHandler.js';
+import { VptwFormatter } from './modules/vptw/vptwFormatter.js';
+import { DiscordService } from './services/discordService.js';
 
 // === 設定項目 ===
-// URLでテストする場合はこちらに直リンクを設定
-const TEST_XML_URL = 'https://www.data.jma.go.jp/developer/xml/data/20261104223919_0_VPWW56_130000.xml'; 
-
-// ローカルに保存したXMLファイルでテストする場合はこちら（URLより優先されます）
-const LOCAL_XML_PATH = ''; 
+const TEST_XML_URL = '';
+const LOCAL_XML_PATH = process.argv[2] || 'testfiles/10_03_01_171016_VPTW60.xml';
 
 const CHANNEL_CONFIG = {
     normalChannelId: process.env.NORMAL_CHANNEL_ID,
-    allChannelId: process.env.ALL_CHANNEL_ID
+    allChannelId: process.env.ALL_CHANNEL_ID,
+    detailsChannelId: process.env.DETAILS_CHANNEL_ID
 };
 
 const xmlParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
@@ -48,29 +47,31 @@ async function runXmlTest(discordService) {
 
         // Atomフィードのダミーentry構造を作成（Handlerが必要とするため）
         const dummyEntry = {
-            id: TEST_XML_URL || 'local_test_id',
+            id: TEST_XML_URL || `https://example.invalid/testfiles/${LOCAL_XML_PATH.split(/[\\\\/]/).pop()}`,
             title: 'テスト用電文',
             updated: new Date().toISOString()
         };
 
-        // 3. VpwwHandlerに通してデータ抽出
-        const result = VpwwHandler.handle(dummyEntry, parsedDetail);
+        // 3. VptwHandlerに通してデータ抽出
+        const result = VptwHandler.handle(dummyEntry, parsedDetail);
         
         if (!result) {
-            console.log('-> VpwwHandler からの出力結果が null でした。（対象外の電文かパース失敗）');
+            console.log('-> VptwHandler からの出力結果が null でした。（対象外の電文かパース失敗）');
             return;
         }
 
         console.log('\n--- [抽出成功データ] ---');
-        console.log(`都道府県/地方: ${result.prefName}`);
-        console.log(`判定ランク: ${result.maxRank}`);
+        console.log(`台風名: ${result.nameLabel || '名称なし'}`);
+        console.log(`識別番号: ${result.eventId}`);
         console.log(`発表日時: ${result.reportDateTime}`);
-        console.log(`抽出警報数: ${result.warningItems.length} 件`);
+        console.log(`予報時系列: ${result.forecasts.length} 件`);
         console.log('------------------------\n');
 
         // 4. Discordサービスへ送って実際の表示を確認
         console.log('-> Discordへテスト送信中...');
-        await discordService.sendBatchedNotifications([result], CHANNEL_CONFIG);
+        const embed = VptwFormatter.toEmbed(result);
+        const destination = CHANNEL_CONFIG.detailsChannelId || CHANNEL_CONFIG.normalChannelId;
+        await discordService.sendEmbeds(destination, embed ? [embed] : []);
         console.log('-> 送信完了！Discordのチャンネルをご確認ください。');
 
     } catch (err) {

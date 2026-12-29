@@ -9,6 +9,7 @@ const searchFilter = document.querySelector('#search-filter');
 const fromFilter = document.querySelector('#from-filter');
 const toFilter = document.querySelector('#to-filter');
 let events = [];
+let candidateItems = [];
 let currentPage = 1;
 let totalPages = 1;
 let deliveryPage = 1;
@@ -114,8 +115,9 @@ function renderDeliveries(deliveries) {
     body.innerHTML = deliveries.map(delivery => `
         <tr>
             <td>${escapeText(formatDate(delivery.attemptedAt))}</td>
-            <td class="information"><strong>${escapeText(delivery.title)}</strong></td>
             <td><span class="type-chip">${escapeText(delivery.type)}</span></td>
+            <td class="information"><strong>${escapeText(delivery.title)}</strong></td>
+            <td class="information"><span>${escapeText(delivery.headline || '詳細なし')}</span></td>
             <td class="delivery-target">${escapeText(delivery.destination)}<span>${escapeText(delivery.channelId)}</span></td>
             <td>
                 <span class="status-chip delivery-${escapeText(delivery.status)}">${escapeText(deliveryStatusLabels[delivery.status] || delivery.status)}</span>
@@ -131,6 +133,7 @@ function renderDeliveries(deliveries) {
 }
 
 function renderCandidates(candidates) {
+    candidateItems = candidates;
     const body = document.querySelector('#candidates-body');
     body.innerHTML = candidates.map(candidate => `
         <tr>
@@ -143,6 +146,7 @@ function renderCandidates(candidates) {
             <td class="information"><span>${escapeText(candidate.headline || '詳細なし')}</span></td>
             <td><span class="status-chip candidate-${escapeText(candidate.status)}">${escapeText(candidateStatusLabels[candidate.status] || candidate.status)}</span></td>
             <td class="candidate-actions">
+                <button class="secondary details-button candidate-action" data-candidate-detail-id="${escapeText(candidate.id)}">詳細</button>
                 ${candidate.status === 'PENDING' ? `
                     <button class="primary candidate-action" data-candidate-id="${escapeText(candidate.id)}" data-decision="approve">承認</button>
                     <button class="danger candidate-action" data-candidate-id="${escapeText(candidate.id)}" data-decision="reject">却下</button>
@@ -317,6 +321,12 @@ document.querySelector('#candidate-next').addEventListener('click', () => {
     loadCandidates().catch(showDashboardError);
 });
 document.querySelector('#candidates-body').addEventListener('click', async event => {
+    const detailButton = event.target.closest('[data-candidate-detail-id]');
+    if (detailButton) {
+        const candidate = candidateItems.find(item => item.id === detailButton.dataset.candidateDetailId);
+        if (candidate) showCandidateDetails(candidate);
+        return;
+    }
     const button = event.target.closest('[data-candidate-id]');
     if (!button) return;
     const approve = button.dataset.decision === 'approve';
@@ -367,8 +377,6 @@ loadOverview();
 window.setInterval(() => loadOverview().catch(showDashboardError), 30_000);
 
 function showEventDetails(item) {
-    const detailContent = document.querySelector('#detail-content');
-    detailContent.replaceChildren();
     const fields = [
         ['種別', item.type],
         ['処理状態', statusLabels[item.status] || item.status],
@@ -377,6 +385,31 @@ function showEventDetails(item) {
         ['発表時刻', item.reportDateTime || '不明'],
         ['Description', item.headline || '詳細なし']
     ];
+    showDetails(item.title, fields, item.formattedEmbed, item.sourceId);
+}
+
+function showCandidateDetails(candidate) {
+    const fields = [
+        ['種別', candidate.type],
+        ['コード', candidate.code || '不明'],
+        ['候補状態', candidateStatusLabels[candidate.status] || candidate.status],
+        ['重要度', candidate.severity || '未分類'],
+        ['情報種別', candidate.infoType || '不明'],
+        ['発表時刻', candidate.reportDateTime || '不明'],
+        ['対象地域', (candidate.areas || []).join('、') || '不明'],
+        ...(candidate.type === 'EARLY_WARNING'
+            ? [['警報級の可能性', candidate.highItems?.length
+                ? candidate.highItems.map(item => `${item.areaName}: ${item.element}${item.periods?.length ? `（${item.periods.join('、')}）` : ''}`).join('\n')
+                : '高の対象なし']]
+            : []),
+        ['概要', candidate.headline || '詳細なし']
+    ];
+    showDetails(candidate.title, fields, candidate.formattedEmbed, candidate.sourceId);
+}
+
+function showDetails(title, fields, formattedEmbed, sourceId) {
+    const detailContent = document.querySelector('#detail-content');
+    detailContent.replaceChildren();
     for (const [label, value] of fields) {
         const term = document.createElement('dt');
         term.textContent = label;
@@ -384,9 +417,45 @@ function showEventDetails(item) {
         description.textContent = value;
         detailContent.append(term, description);
     }
+    const preview = document.querySelector('#formatted-preview');
+    const embedPreview = document.querySelector('#formatted-embed');
+    embedPreview.replaceChildren();
+    const embed = formattedEmbed;
+    preview.hidden = !embed;
+    if (embed) {
+        const color = Number.isInteger(embed.color)
+            ? `#${embed.color.toString(16).padStart(6, '0').slice(-6)}`
+            : '#5865f2';
+        embedPreview.style.borderLeftColor = color;
+        if (embed.title) {
+            const title = document.createElement('h4');
+            title.textContent = embed.title;
+            embedPreview.append(title);
+        }
+        if (embed.description) {
+            const description = document.createElement('p');
+            description.textContent = embed.description;
+            embedPreview.append(description);
+        }
+        for (const field of embed.fields || []) {
+            const fieldNode = document.createElement('div');
+            fieldNode.className = 'formatted-embed-field';
+            const name = document.createElement('strong');
+            name.textContent = field.name;
+            const value = document.createElement('p');
+            value.textContent = field.value;
+            fieldNode.append(name, value);
+            embedPreview.append(fieldNode);
+        }
+        if (embed.timestamp) {
+            const timestamp = document.createElement('small');
+            timestamp.textContent = formatDate(embed.timestamp);
+            embedPreview.append(timestamp);
+        }
+    }
     const link = document.querySelector('#source-link');
     try {
-        const source = new URL(item.sourceId);
+        const source = new URL(sourceId);
         if (source.protocol === 'https:') {
             link.href = source.href;
             link.hidden = false;
@@ -398,7 +467,7 @@ function showEventDetails(item) {
         link.removeAttribute('href');
         link.hidden = true;
     }
-    document.querySelector('#detail-title').textContent = item.title;
+    document.querySelector('#detail-title').textContent = title;
     document.querySelector('#event-details').showModal();
 }
 

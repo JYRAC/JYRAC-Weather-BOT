@@ -4,6 +4,7 @@ import 'dotenv/config';
 import { Client, GatewayIntentBits } from 'discord.js';
 
 import { ProcessedIdCache } from './cache/processedIdCache.js';
+import { ChangedNotificationCache } from './cache/changedNotificationCache.js';
 import { ActiveWarningCache } from './cache/activeWarningCache.js';
 import { VxkoLevelCache } from './cache/vxkoLevelCache.js';
 import { VpwwInitializer } from './modules/vpww/vpwwInitializer.js';
@@ -36,6 +37,7 @@ const FEED_URLS = [
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const cache = new ProcessedIdCache('./cache/processed_ids.json', 5000);
+const changedNotificationCache = new ChangedNotificationCache('./cache/changed_notifications.json');
 const activeCache = new ActiveWarningCache('./cache/active_warnings.json');
 const vxkoLevelCache = new VxkoLevelCache('./cache/vxko_levels.json');
 const guildConfigStore = new GuildConfigStore('./config/guild_configs.json');
@@ -49,7 +51,8 @@ const notificationRouter = new NotificationRouter({
     vxkoLevelCache,
     guildConfigStore,
     channelConfig: CHANNEL_CONFIG,
-    managementStore
+    managementStore,
+    changedNotificationCache
 });
 const jmaFeedService = new JmaFeedService({
     batchBuilder,

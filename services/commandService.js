@@ -135,7 +135,7 @@ export class CommandService {
                 });
             }
 
-            const prefecture = interaction.options.getString('prefecture', true);
+            const prefecture = interaction.options.getString('prefecture') || '';
             const area = interaction.options.getString('area')?.trim() || '';
             await interaction.deferReply();
 
@@ -213,8 +213,11 @@ export class CommandService {
 
         const focused = interaction.options.getFocused().toLocaleLowerCase('ja');
         const prefectures = REGIONS.flatMap(region => region.prefs);
-        const choices = prefectures
+        const matchingPrefectures = prefectures
             .filter(prefecture => prefecture.toLocaleLowerCase('ja').includes(focused))
+            .sort((left, right) => Number(right.toLocaleLowerCase('ja').startsWith(focused))
+                - Number(left.toLocaleLowerCase('ja').startsWith(focused)));
+        const choices = matchingPrefectures
             .slice(0, 25)
             .map(prefecture => ({ name: prefecture, value: prefecture }));
         return interaction.respond(choices);

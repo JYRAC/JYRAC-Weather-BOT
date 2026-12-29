@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { getPrefectureFromAreaCode } from '../utils/prefectureResolver.js';
+import { getModuleByType } from '../registry.js';
 
 const MAX_EVENTS = 1000;
 const MAX_OPERATIONS = 500;
@@ -126,10 +127,20 @@ function areasFor(item) {
     return [...new Set(areas.map(area => text(area, 100)).filter(Boolean))].slice(0, 100);
 }
 
+function formattedEmbedFor(item) {
+    try {
+        const embed = getModuleByType(item.type)?.formatter?.toEmbed(item);
+        return embed?.toJSON?.() || null;
+    } catch {
+        return null;
+    }
+}
+
 function eventFromItem(item, receivedAt) {
     const sourceId = text(item.url, 2000);
     if (!sourceId) return null;
     const regions = regionsFor(item);
+    const formattedEmbed = formattedEmbedFor(item);
 
     return {
         id: sourceId,
@@ -140,6 +151,7 @@ function eventFromItem(item, receivedAt) {
         prefName: displayRegion(regions, item.prefName),
         regions,
         areas: areasFor(item),
+        formattedEmbed,
         reportDateTime: text(item.reportDateTime, 100),
         receivedAt,
         status: 'PARSED'
@@ -301,6 +313,7 @@ export class ManagementStore {
             sourceId: text(delivery.sourceId, 2000),
             type: text(delivery.type, 50) || 'UNKNOWN',
             title: text(delivery.title, 300) || 'タイトルなし',
+            headline: text(delivery.headline, 2000),
             channelId: text(delivery.channelId, 100),
             destination: text(delivery.destination, 80) || 'Discord',
             status: ['SENT', 'FAILED', 'STOPPED'].includes(delivery.status)
@@ -332,8 +345,12 @@ export class ManagementStore {
                 id,
                 sourceId,
                 type: text(item.type, 50) || 'UNKNOWN',
+                code: text(item.code, 20),
                 title: text(item.title, 300) || text(item.headline, 300) || 'タイトルなし',
                 headline: text(item.headline, 2000),
+                formattedEmbed: formattedEmbedFor(item),
+                infoType: text(item.infoType, 50),
+                highItems: Array.isArray(item.highItems) ? item.highItems : [],
                 prefName: displayRegion(regions, item.prefName),
                 regions,
                 areas: areasFor(item),
@@ -346,6 +363,9 @@ export class ManagementStore {
             if (!existing
                 || existing.title !== candidate.title
                 || existing.headline !== candidate.headline
+                || JSON.stringify(existing.formattedEmbed || null) !== JSON.stringify(candidate.formattedEmbed)
+                || existing.infoType !== candidate.infoType
+                || JSON.stringify(existing.highItems || []) !== JSON.stringify(candidate.highItems)
                 || existing.prefName !== candidate.prefName
                 || JSON.stringify(existing.regions || []) !== JSON.stringify(candidate.regions)
                 || existing.reportDateTime !== candidate.reportDateTime
@@ -420,6 +440,8 @@ export class ManagementStore {
     }
 
     getDeliveries({ status = '', page = 1, pageSize = 50 } = {}) {
+        const eventsBySourceId = new Map(this.data.events
+            .map(event => [event.sourceId, event]));
         const filtered = this.data.deliveries
             .filter(delivery => !status || delivery.status === status)
             .slice()
@@ -428,7 +450,14 @@ export class ManagementStore {
         const safePage = Math.max(1, Number(page) || 1);
         const start = (safePage - 1) * safePageSize;
         return {
-            deliveries: filtered.slice(start, start + safePageSize),
+            deliveries: filtered.slice(start, start + safePageSize).map(delivery => {
+                const receivedEvent = eventsBySourceId.get(delivery.sourceId);
+                return {
+                    ...delivery,
+                    title: delivery.title || receivedEvent?.title || 'タイトルなし',
+                    headline: delivery.headline || receivedEvent?.headline || ''
+                };
+            }),
             total: filtered.length,
             page: safePage,
             pageSize: safePageSize,

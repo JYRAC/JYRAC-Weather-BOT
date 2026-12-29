@@ -13,7 +13,8 @@ export class NotificationRouter {
         guildConfigStore,
         channelConfig,
         discordService,
-        managementStore = null
+        managementStore = null,
+        changedNotificationCache = null
     }) {
         this.activeCache = activeCache;
         this.vxkoLevelCache = vxkoLevelCache;
@@ -21,6 +22,8 @@ export class NotificationRouter {
         this.channelConfig = channelConfig;
         this.discordService = discordService;
         this.managementStore = managementStore;
+        this.changedNotificationCache = changedNotificationCache;
+        this.changedNotificationSignatures = new Map();
     }
 
     setDiscordService(discordService) {
@@ -58,6 +61,7 @@ export class NotificationRouter {
                 sourceId: item?.url || '',
                 type: item?.type || 'UNKNOWN',
                 title: item?.title || item?.headline || 'タイトルなし',
+                headline: item?.headline || '',
                 channelId,
                 destination,
                 attemptedAt,
@@ -119,9 +123,11 @@ export class NotificationRouter {
     async notifyDetailsChannel(item, formatter, routes) {
         const hasDetailsRoute = routes.some(route => route.mode === 'details');
         if (!DETAILS_ROUTE_TYPES.has(item.type) || hasDetailsRoute || !this.channelConfig.detailsChannelId) return;
+        if (!this.hasChangedSinceLastNotification(item, this.channelConfig.detailsChannelId)) return;
         const embed = formatter.toEmbed(item);
         if (embed) {
-            await this.sendEmbeds(this.channelConfig.detailsChannelId, [embed], item, '詳細通知');
+            const result = await this.sendEmbeds(this.channelConfig.detailsChannelId, [embed], item, '詳細通知');
+            this.rememberNotificationIfSent(item, this.channelConfig.detailsChannelId, result);
         }
     }
 
@@ -145,7 +151,14 @@ export class NotificationRouter {
             if (highOnly && !this.shouldNotifyAll(formatter, targetItem)) continue;
 
             const embed = formatter.toEmbed(targetItem, { highOnly, activeWarnings, previousActiveWarnings });
-            if (embed) await this.sendEmbeds(route.channelId, [embed], targetItem, `サーバー設定 (${route.mode || 'normal'})`);
+            if (!embed || !this.hasChangedSinceLastNotification(targetItem, route.channelId)) continue;
+            const result = await this.sendEmbeds(
+                route.channelId,
+                [embed],
+                targetItem,
+                `サーバー設定 (${route.mode || 'normal'})`
+            );
+            this.rememberNotificationIfSent(targetItem, route.channelId, result);
         }
     }
 
@@ -156,7 +169,10 @@ export class NotificationRouter {
             && this.shouldNotifyMode(item, 'all')
             && this.shouldNotifyAll(formatter, item)) {
             const embed = formatter.toEmbed(item, { highOnly: true, activeWarnings, previousActiveWarnings });
-            if (embed) await this.sendEmbeds(this.channelConfig.allChannelId, [embed], item, '全体重要通知');
+            if (embed && this.hasChangedSinceLastNotification(item, this.channelConfig.allChannelId)) {
+                const result = await this.sendEmbeds(this.channelConfig.allChannelId, [embed], item, '全体重要通知');
+                this.rememberNotificationIfSent(item, this.channelConfig.allChannelId, result);
+            }
         }
 
         const normalChannelHasRoute = routes.some(
@@ -166,7 +182,59 @@ export class NotificationRouter {
         if (this.channelConfig.normalChannelId && !normalChannelHasRoute
             && this.shouldNotifyMode(item, 'normal')) {
             const embed = formatter.toEmbed(item, { highOnly: false, activeWarnings, previousActiveWarnings });
-            if (embed) await this.sendEmbeds(this.channelConfig.normalChannelId, [embed], item, '通常通知');
+            if (embed && this.hasChangedSinceLastNotification(item, this.channelConfig.normalChannelId)) {
+                const result = await this.sendEmbeds(this.channelConfig.normalChannelId, [embed], item, '通常通知');
+                this.rememberNotificationIfSent(item, this.channelConfig.normalChannelId, result);
+            }
+        }
+    }
+
+    notificationContent(item) {
+        if (item.type === 'COMMENTARY') {
+            return {
+                headline: item.headline,
+                bodyText: item.bodyText,
+                infoType: item.infoType,
+                areas: (item.areas || []).map(area => area.name).sort(),
+                infoTags: (item.infoTags || []).map(tag => ({
+                    name: tag.name,
+                    areas: (tag.areas || []).map(area => area.name).sort()
+                })).sort((left, right) => left.name.localeCompare(right.name))
+            };
+        }
+        return {
+            infoType: item.infoType,
+            highItems: (item.highItems || []).map(highItem => ({
+                areaName: highItem.areaName,
+                element: highItem.element,
+                periods: [...(highItem.periods || [])].sort()
+            })).sort((left, right) => `${left.areaName}:${left.element}`
+                .localeCompare(`${right.areaName}:${right.element}`))
+        };
+    }
+
+    notificationIdentity(item, channelId) {
+        const productCode = item.code || String(item.url || '').match(/_(V[A-Z]{3}\d{2})_/)?.[1] || '';
+        return [item.type, productCode, item.title, item.prefName, channelId].join(':');
+    }
+
+    hasChangedSinceLastNotification(item, channelId) {
+        if (!['COMMENTARY', 'EARLY_WARNING'].includes(item.type)) return true;
+        const identity = this.notificationIdentity(item, channelId);
+        const signature = JSON.stringify(this.notificationContent(item));
+        return this.changedNotificationCache
+            ? this.changedNotificationCache.hasChanged(identity, signature)
+            : this.changedNotificationSignatures.get(identity) !== signature;
+    }
+
+    rememberNotificationIfSent(item, channelId, result) {
+        if (!['COMMENTARY', 'EARLY_WARNING'].includes(item.type) || result?.status !== 'SENT') return;
+        const identity = this.notificationIdentity(item, channelId);
+        const signature = JSON.stringify(this.notificationContent(item));
+        if (this.changedNotificationCache) {
+            this.changedNotificationCache.set(identity, signature);
+        } else {
+            this.changedNotificationSignatures.set(identity, signature);
         }
     }
 
