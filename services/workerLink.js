@@ -14,6 +14,13 @@ export function startWorkerLink({ url, server, store, bao = 'http://127.0.0.1:82
         return (await res.json()).data.signature.split(':')[2];
     }
 
+    // 停止・再開のどちらも反映する。ただし、Bot 側の操作のほうが新しければ、上書きしない。
+    function applyStop({ stop, at }) {
+        const last = store.data.operations.findLast(o => o.action.startsWith('EMERGENCY_'))?.occurredAt ?? '';
+        // at が無い（Worker が古い版）ときは、安全側として、停止だけを反映する
+        if (at ? at > last : stop) store.setEmergencyStop(Boolean(stop), 'worker');
+    }
+
     function connect(base) {
         const ws = new WebSocket(url);
         ws.onmessage = async ({ data }) => {
@@ -22,7 +29,7 @@ export function startWorkerLink({ url, server, store, bao = 'http://127.0.0.1:82
                 if (m.type === 'challenge') ws.send(JSON.stringify({ type: 'auth', sig: await sign(m.nonce) }));
                 if (m.type === 'state') {
                     delay = 1000;
-                    if (m.stop) store.setEmergencyStop(true, 'worker');
+                    applyStop(m);
                     ready();
                 }
                 if (m.type === 'req') {

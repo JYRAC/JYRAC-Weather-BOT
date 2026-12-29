@@ -11,6 +11,7 @@ services:
       - { key: BROKER_NB_ADDR, value: "100.125.240.250:8210" }
       - { key: BROKER_HOSTNAME, value: "discord-broker.netbird.cloud" }
       - { key: MANAGEMENT_HOST, value: "0.0.0.0" }
+      - { key: WORKER_WS_URL, value: "wss://weather.jyrac.stki.org/ws" }
       - { key: NORMAL_CHANNEL_ID, sync: false }
       - { key: ALL_CHANNEL_ID, sync: false }
       - { key: DETAILS_CHANNEL_ID, sync: false }

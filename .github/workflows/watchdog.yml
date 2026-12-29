@@ -1,14 +1,14 @@
 name: JyracWeatherBOT watchdog
 
-# 外から /health を見て、落ちていたら、deploy-secrets.yml を起動して、直す（rclone の watchdog と同じ考え方）。
+# 外から /healthz を見て、落ちていたら、deploy-secrets.yml を起動して、直す（rclone の watchdog と同じ考え方）。
 #
 # なぜ要るか: wrapped token と NetBird のキーは、使い切り。Bot が落ちて（process.exit や、Render の再起動）、
 # 同じ環境変数で起動し直されても、unwrap できないので、起動できない。デプロイし直して、新しいトークンを渡す必要がある。
 #
 # 起動のしかた: rclone と同じく、外部のスケジューラ（cron-job.org など）から、GitHub API の
-# workflow_dispatch で、数分おきに起動する。/health への通信は、Render 無料プランのスリープを避ける役も兼ねる。
+# workflow_dispatch で、数分おきに起動する。/healthz への通信は、Render 無料プランのスリープを避ける役も兼ねる。
 #
-# 設定: リポジトリの Variables に BOT_HEALTH_URL（例 https://bot.example.com/health）を入れる。
+# 設定: リポジトリの Variables に BOT_HEALTH_URL（例 https://bot.example.com/healthz）を入れる。
 
 on:
   workflow_dispatch:
@@ -29,7 +29,7 @@ jobs:
           if [ -z "${HEALTH_URL:-}" ]; then
             echo "::error::BOT_HEALTH_URL（リポジトリの Variables）が未設定です"; exit 1
           fi
-          # /health は、Discord の Gateway に接続できていれば 200、できていなければ 503
+          # /healthz は、Discord の Gateway に接続できていれば 200、できていなければ 503
           CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$HEALTH_URL") || CODE="000"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "health: HTTP $CODE"
