@@ -64,9 +64,8 @@ function renderEvents() {
             <td><span class="type-chip">${escapeText(event.type)}</span></td>
             <td class="information">
                 <strong>${escapeText(event.title)}</strong>
-                ${event.headline ? `<span>${escapeText(event.headline)}</span>` : ''}
             </td>
-            <td>${escapeText([...(event.regions || []), ...(event.areas || [])].filter(Boolean).join(' / ') || event.prefName)}</td>
+            <td class="information"><span>${escapeText(event.headline || '詳細なし')}</span></td>
             <td><span class="status-chip status-${escapeText(event.status)}">${escapeText(statusLabels[event.status] || event.status)}</span></td>
             <td><button class="details-button secondary" data-event-id="${escapeText(event.id)}">詳細</button></td>
         </tr>
@@ -138,11 +137,10 @@ function renderCandidates(candidates) {
             <td>${escapeText(formatDate(candidate.createdAt))}</td>
             <td class="information">
                 <strong>${escapeText(candidate.title)}</strong>
-                ${candidate.headline ? `<span>${escapeText(candidate.headline)}</span>` : ''}
                 ${candidate.reportDateTime ? `<span>発表: ${escapeText(candidate.reportDateTime)}</span>` : ''}
             </td>
             <td><span class="type-chip">${escapeText(candidate.type)}</span><span class="candidate-rank">${escapeText(candidate.severity)}</span></td>
-            <td>${escapeText([...(candidate.regions || []), ...(candidate.areas || [])].filter(Boolean).join(' / ') || candidate.prefName)}</td>
+            <td class="information"><span>${escapeText(candidate.headline || '詳細なし')}</span></td>
             <td><span class="status-chip candidate-${escapeText(candidate.status)}">${escapeText(candidateStatusLabels[candidate.status] || candidate.status)}</span></td>
             <td class="candidate-actions">
                 ${candidate.status === 'PENDING' ? `
@@ -377,9 +375,7 @@ function showEventDetails(item) {
         ['受信時刻', formatDate(item.receivedAt)],
         ['最終確認', formatDate(item.lastSeenAt)],
         ['発表時刻', item.reportDateTime || '不明'],
-        ['都道府県・地域', (item.regions || []).join('、') || item.prefName],
-        ['対象地域', (item.areas || []).join('、') || '詳細なし'],
-        ['見出し', item.headline || '詳細なし']
+        ['Description', item.headline || '詳細なし']
     ];
     for (const [label, value] of fields) {
         const term = document.createElement('dt');

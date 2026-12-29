@@ -99,14 +99,29 @@ function isUnrelatedUnsupported(event) {
 }
 
 function areasFor(item) {
+    // 各ハンドラーで地域情報のプロパティ名が異なるため、共通形式に寄せて表示する。
     const areaNames = values => Array.isArray(values)
-        ? values.map(area => typeof area === 'string' ? area : area?.name || area?.areaName || area?.city)
+        ? values.flatMap(area => {
+            if (typeof area === 'string') return [area];
+            if (!area || typeof area !== 'object') return [];
+            return [
+                area.name,
+                area.areaName,
+                area.area,
+                area.city,
+                area.river,
+                area.prefecture
+            ];
+        })
         : [];
     const areas = [
         ...areaNames(item.areas),
         ...areaNames(item.warningItems),
         ...areaNames(item.highItems),
-        ...areaNames(item.floodAreas)
+        ...areaNames(item.floodAreas),
+        ...areaNames(item.forecasts),
+        ...areaNames(item.prefectureAreas),
+        ...areaNames(item.rivers)
     ];
     return [...new Set(areas.map(area => text(area, 100)).filter(Boolean))].slice(0, 100);
 }

@@ -5,24 +5,41 @@ const REGION_INFORMATION_TYPES = [
     '気象警報・注意報（府県予報区等）',
     '気象警報・注意報（一次細分区域等）'
 ];
+const PREFECTURE_AREA_CODE_TYPE = '気象情報／府県予報区・細分区域等';
 
 function asArray(value) {
     if (!value) return [];
     return Array.isArray(value) ? value : [value];
 }
 
-function extractRegions(headline) {
-    const information = asArray(headline?.Information);
+function extractAreaNames(areas) {
+    return asArray(areas)
+        .map(area => String(area?.Name || '').trim())
+        .filter(Boolean);
+}
+
+function extractRegions(head) {
+    const information = asArray(head?.Headline?.Information);
+    const prefectureAreas = information
+        .flatMap(info => asArray(info.Item))
+        .map(item => item?.Areas)
+        .filter(areas => areas?.['@_codeType'] === PREFECTURE_AREA_CODE_TYPE)
+        .flatMap(areas => extractAreaNames(areas.Area));
+    if (prefectureAreas.length > 0) return [...new Set(prefectureAreas)];
+
     for (const type of REGION_INFORMATION_TYPES) {
         const regions = information
             .filter(info => info?.['@_type'] === type)
             .flatMap(info => asArray(info.Item))
             .flatMap(item => asArray(item?.Areas?.Area))
-            .map(area => String(area?.Name || '').trim())
-            .filter(Boolean);
+            .flatMap(area => extractAreaNames(area));
         if (regions.length > 0) return [...new Set(regions)];
     }
-    return [];
+
+    return [...new Set([
+        ...extractAreaNames(head?.Area),
+        ...extractAreaNames(head?.Headline?.Area)
+    ])];
 }
 
 export class VpwwHandler {
@@ -61,11 +78,14 @@ export class VpwwHandler {
             prefName = prefMatch ? prefMatch[1] : '対象地域';
         }
 
-        const title = `${prefName}警報・注意報`;
         const reportDateTime = head?.ReportDateTime || entry.updated || '';
         const headlineData = head?.Headline || {};
         const headline = headlineData.Text || '詳細情報なし';
-        const regions = extractRegions(headlineData);
+        const regions = extractRegions(head);
+        if (prefName === '対象地域' && regions.length > 0) {
+            prefName = regions[0];
+        }
+        const title = `${prefName}警報・注意報`;
 
         const warningBlocks = Array.isArray(body?.Warning) ? body.Warning : (body?.Warning ? [body.Warning] : []);
         const targetBlocks = warningBlocks.filter(w => w?.['@_type'] === '気象警報・注意報（市町村等）');
